@@ -1,0 +1,29 @@
+# Build & IDE
+target/
+*.class
+*.jar
+*.war
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Node / Frontend (if generated)
+node_modules/
+dist/
+coverage/
+
+# Logs
+*.log
+logs/

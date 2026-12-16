@@ -1,0 +1,31 @@
+{
+  "name": "LLM Router, Observability & Guardrails DevContainer",
+  "dockerComposeFile": "../docker-compose.yml",
+  "service": "app-1",
+  "workspaceFolder": "/workspace",
+  "features": {
+    "ghcr.io/devcontainers/features/java:1": {
+      "version": "21",
+      "installMaven": "true"
+    },
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "22"
+    },
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {},
+    "ghcr.io/devcontainers/features/aws-cli:1": {}
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "vscjava.vscode-java-pack",
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "ms-azuretools.vscode-docker",
+        "redhat.vscode-yaml",
+        "sonarsource.sonarlint-vscode"
+      ]
+    }
+  },
+  "forwardPorts": [8080, 8081, 5432, 6379, 4566],
+  "postCreateCommand": "mvn -f backend/pom.xml dependency:go-offline || true"
+}

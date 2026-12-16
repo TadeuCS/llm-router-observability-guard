@@ -1,0 +1,88 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: llm-router-observability-guard
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/llm_router}
+    username: ${SPRING_DATASOURCE_USERNAME:llmrouter}
+    password: ${SPRING_DATASOURCE_PASSWORD:llmrouter_dev_pass}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,circuitbreakers
+  endpoint:
+    health:
+      show-details: always
+
+llm:
+  router:
+    idempotency-ttl-seconds: 3600
+    daily-cost-threshold-usd: 5.0
+    p95-latency-sla-ms: 2500
+    tier0:
+      anthropic-api-key: ${ANTHROPIC_API_KEY:}
+      gemini-api-key: ${GEMINI_API_KEY:}
+      anthropic-model: claude-3-5-sonnet-20241022
+      gemini-model: gemini-1.5-pro
+    tier1:
+      groq-api-key: ${GROQ_API_KEY:}
+      groq-base-url: https://api.groq.com/openai/v1
+      groq-model: llama-3.3-70b-versatile
+    tier2:
+      openrouter-api-key: ${OPENROUTER_API_KEY:}
+      openrouter-base-url: https://openrouter.ai/api/v1
+      models:
+        - qwen/qwen3-coder:free
+        - openai/gpt-oss-20b:free
+        - qwen/qwen-2.5-coder-7b-instruct:free
+        - mistralai/mistral-7b-instruct:free
+        - deepseek/deepseek-chat:free
+    tier3:
+      local-enabled: ${LLM_LOCAL_ENABLED:false}
+      local-base-url: ${LLM_LOCAL_BASE_URL:http://localhost:11434}
+      local-model: qwen2.5-coder:7b
+    observability:
+      langsmith-api-key: ${LANGSMITH_API_KEY:}
+      langsmith-endpoint: https://api.smith.langchain.com/runs
+      langsmith-project: ${LANGSMITH_PROJECT:llm-router-observability-guard}
+      discord-webhook-url: ${DISCORD_WEBHOOK_URL:}
+
+resilience4j:
+  retry:
+    instances:
+      llmProvider:
+        maxAttempts: 3
+        waitDuration: 300ms
+        enableExponentialBackoff: true
+        exponentialBackoffMultiplier: 2
+  circuitbreaker:
+    instances:
+      tier0:
+        slidingWindowSize: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30s
+      tier1:
+        slidingWindowSize: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 20s
+      tier2:
+        slidingWindowSize: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 20s
+      tier3:
+        slidingWindowSize: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 15s

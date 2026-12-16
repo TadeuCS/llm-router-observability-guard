@@ -1,0 +1,10 @@
+version: 2
+secret:
+  ignored_paths:
+    - "**/src/test/**"
+    - "**/.env.example"
+    - "**/docs/**"
+    - "**/localstack/init-aws.sh"
+  ignored_matches:
+    - name: placeholder-key
+      match: placeholder
