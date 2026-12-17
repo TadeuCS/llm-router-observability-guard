@@ -65,6 +65,18 @@ class ComposeTest(unittest.TestCase):
         self.assertIn("PathPrefix(`/api`)", router["rule"])
         self.assertIn("PathPrefix(`/actuator/health`)", router["rule"])
 
+    def test_should_use_readiness_for_container_and_balancer_healthchecks(self):
+        """Readiness nao agrega Redis (fail-open); /actuator/health derrubaria as duas replicas."""
+        for n in ("app-1", "app-2"):
+            test = " ".join(self.svc[n]["healthcheck"]["test"])
+            self.assertIn("/actuator/health/readiness", test)
+            self.assertNotRegex(test, r"/actuator/health(?!/readiness)")
+            self.assertEqual(self.svc[n]["healthcheck"]["start_period"], "1m0s")
+            self.assertEqual(
+                self.labels(n)["traefik.http.services.llm-router.loadbalancer.healthcheck.path"],
+                "/actuator/health/readiness",
+            )
+
     def test_should_enable_traefik_ping_for_healthcheck(self):
         cmd = self.svc["traefik"]["command"]
         self.assertIn("--ping=true", cmd)
@@ -128,6 +140,11 @@ class BackendDockerfileTest(unittest.TestCase):
 
     def test_should_not_use_floating_tag(self):
         self.assertNotIn(":latest", self.text)
+
+    def test_should_healthcheck_readiness_with_start_period(self):
+        hc = re.search(r"(?m)^HEALTHCHECK(.*\n.*)", self.text).group(0)
+        self.assertIn("/actuator/health/readiness", hc)
+        self.assertIn("--start-period=", hc)
 
     def test_should_exclude_target_in_dockerignore(self):
         self.assertIn("target/", (ROOT / "backend/.dockerignore").read_text())
@@ -202,8 +219,16 @@ class DashboardTest(unittest.TestCase):
 
     def test_should_ignore_heavy_paths_in_dashboard_dockerignore(self):
         lines = (ROOT / "dashboard/.dockerignore").read_text().split()
-        for entry in ("node_modules", "dist", "coverage", ".git", "docs", "mock"):
+        for entry in ("node_modules", "dist", "coverage", ".git", "docs"):
             self.assertIn(entry, lines)
+
+    def test_should_not_ignore_files_needed_by_tsc_in_docker_build(self):
+        """`npm run build` roda tsc, que compila src e mock (o teste de contrato importa mock/app.mjs)."""
+        lines = (ROOT / "dashboard/.dockerignore").read_text().split()
+        for needed in ("src", "mock", "tsconfig.json", "vite.config.ts", "index.html", "package.json", "package-lock.json"):
+            self.assertNotIn(needed, lines)
+            self.assertNotIn(needed + "/", lines)
+        self.assertRegex((ROOT / "dashboard/Dockerfile").read_text(), r"(?m)^COPY \. \.$")
 
     def test_should_build_dashboard_with_node_22_or_newer(self):
         """Vite 8, rolldown e vitest 5 exigem Node >= 22.12."""

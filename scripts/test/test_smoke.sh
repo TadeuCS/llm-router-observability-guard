@@ -11,12 +11,12 @@ fails=0
 cleanup() { [[ -n "$FAKE_PID" ]] && kill "$FAKE_PID" 2>/dev/null || true; rm -rf "$TMP"; }
 trap cleanup EXIT
 
-# $1 = codigo do chat benigno, $2 = codigo do chat com injecao, $3 = codigo do health
+# $1 = chat benigno, $2 = chat com injecao, $3 = health, $4 = readiness (padrao 200)
 start_fake() {
   [[ -n "$FAKE_PID" ]] && kill "$FAKE_PID" 2>/dev/null || true
-  python3 - "$1" "$2" "$3" "$TMP/port" <<'PY' &
+  python3 - "$1" "$2" "$3" "${4:-200}" "$TMP/port" <<'PY' &
 import http.server, json, sys
-ok_code, inj_code, health_code, port_file = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
+ok_code, inj_code, health_code, ready_code, port_file = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def _send(self, code, body):
@@ -25,6 +25,7 @@ class H(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
     def do_GET(self):
         if self.path == "/actuator/health": self._send(health_code, {"status": "UP"})
+        elif self.path == "/actuator/health/readiness": self._send(ready_code, {"status": "UP"})
         elif self.path == "/api/v1/metrics/summary": self._send(200, {"totalRequests": 1})
         else: self._send(404, {})
     def do_POST(self):
@@ -52,6 +53,8 @@ start_fake 200 200 200
 expect "falha quando a injecao nao e bloqueada" 1 bash "$SMOKE" "http://127.0.0.1:$PORT"
 start_fake 200 403 503
 expect "falha quando o health esta fora" 1 bash "$SMOKE" "http://127.0.0.1:$PORT"
+start_fake 200 403 200 503
+expect "falha quando o readiness esta fora" 1 bash "$SMOKE" "http://127.0.0.1:$PORT"
 start_fake 500 403 200
 expect "falha com 500 no chat benigno" 1 bash "$SMOKE" "http://127.0.0.1:$PORT"
 expect "--dry-run nao faz requisicoes" 0 bash "$SMOKE" --dry-run "http://127.0.0.1:1"

@@ -35,6 +35,7 @@ JSON='Content-Type: application/json'
 if [[ "$DRY_RUN" == 1 ]]; then
   echo "dry-run: $BASE_URL"
   echo "GET  /actuator/health                 -> 200"
+  echo "GET  /actuator/health/readiness       -> 200"
   echo "POST /api/v1/chat/completions (benigno) -> 200 ou 502"
   echo "POST /api/v1/chat/completions (injecao) -> 403"
   echo "GET  /api/v1/metrics/summary          -> 200"
@@ -42,6 +43,7 @@ if [[ "$DRY_RUN" == 1 ]]; then
 fi
 
 check "health" "200" "$(http_code "$BASE_URL/actuator/health")"
+check "readiness" "200" "$(http_code "$BASE_URL/actuator/health/readiness")"
 check "chat benigno" "200 502" "$(http_code -X POST -H "$JSON" \
   -d '{"prompt":"Say hello in one word","taskType":"general"}' "$BASE_URL/api/v1/chat/completions")"
 check "chat com injecao bloqueado" "403" "$(http_code -X POST -H "$JSON" \

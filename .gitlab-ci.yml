@@ -1,6 +1,6 @@
 # Pipeline GitLab: build -> test -> sast -> package -> gitops (ArgoCD sincroniza no cluster).
 # Variaveis (Settings > CI/CD, masked/protected): CI_REGISTRY_* (automaticas), GITOPS_REPO_URL,
-# GITOPS_DEPLOY_TOKEN, SONAR_HOST_URL e SONAR_TOKEN (opcionais).
+# GITOPS_DEPLOY_TOKEN (obrigatoriamente masked e protected), SONAR_HOST_URL e SONAR_TOKEN (opcionais).
 stages: [build, test, sast, package, gitops]
 
 default:

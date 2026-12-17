@@ -36,11 +36,11 @@ x-app: &app
     localstack:
       condition: service_healthy
   healthcheck:
-    test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health || exit 1"]
+    test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health/readiness || exit 1"]
     interval: 15s
     timeout: 5s
     retries: 5
-    start_period: 40s
+    start_period: 60s
   networks:
     - llm-router-net
 
@@ -88,7 +88,7 @@ services:
       # traefik/dynamic/routes.yml: label de router so em app-1 sumiria se ele ficasse unhealthy.
       - "traefik.enable=true"
       - "traefik.http.services.llm-router.loadbalancer.server.port=8080"
-      - "traefik.http.services.llm-router.loadbalancer.healthcheck.path=/actuator/health"
+      - "traefik.http.services.llm-router.loadbalancer.healthcheck.path=/actuator/health/readiness"
       - "traefik.http.services.llm-router.loadbalancer.healthcheck.interval=10s"
       - "traefik.http.services.llm-router.loadbalancer.healthcheck.timeout=3s"
 
@@ -101,7 +101,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.services.llm-router.loadbalancer.server.port=8080"
-      - "traefik.http.services.llm-router.loadbalancer.healthcheck.path=/actuator/health"
+      - "traefik.http.services.llm-router.loadbalancer.healthcheck.path=/actuator/health/readiness"
       - "traefik.http.services.llm-router.loadbalancer.healthcheck.interval=10s"
       - "traefik.http.services.llm-router.loadbalancer.healthcheck.timeout=3s"
 

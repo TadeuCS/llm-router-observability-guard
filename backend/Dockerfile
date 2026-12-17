@@ -18,6 +18,6 @@ USER 10001
 EXPOSE 8080
 # Limite da JVM relativo ao mem_limit do container (512m no compose).
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError"
-HEALTHCHECK --interval=15s --timeout=5s --start-period=40s --retries=5 \
-  CMD ["curl", "-fsS", "http://localhost:8080/actuator/health"]
+HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 \
+  CMD ["curl", "-fsS", "http://localhost:8080/actuator/health/readiness"]
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
