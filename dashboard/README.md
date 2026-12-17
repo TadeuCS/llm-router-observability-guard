@@ -10,13 +10,13 @@ SPA em React 18 + TypeScript estrito + Vite que consome **somente** o contrato H
 
 Todas as telas têm estados de carregamento, erro (com "Tentar novamente") e vazio. O polling é configurável
 (desligado, 5, 15, 30 ou 60 s), usa `AbortController` (cada ciclo aborta o anterior, então resposta atrasada
-nunca sobrescreve a mais nova), pausa com a aba oculta e, se uma atualização falha, mantém os dados antigos com aviso.
+nunca sobrescreve a mais nova), pausa com a aba oculta (e atualiza na hora ao voltar a ela) e, se uma atualização falha, mantém os dados antigos com aviso.
 
 ## Como rodar
 
 ```bash
 cd dashboard
-npm install
+npm install   # exige Node >= 22.12 (ver .nvmrc)
 npm run mock      # mock da API em http://127.0.0.1:8080 (somente loopback)
 npm run dev       # http://127.0.0.1:5173, /api -> mock
 ```
@@ -29,17 +29,25 @@ Para apontar para o backend real: `API_TARGET=http://127.0.0.1:8080 npm run dev`
 | --- | --- |
 | `npm run build` | `tsc --noEmit` e build de produção |
 | `npm run lint` | ESLint sem warnings |
-| `npm test` / `npm run test:coverage` | Vitest (jsdom) com cobertura v8 |
+| `npm test` / `npm run test:coverage` | `tsc --noEmit` + Vitest (jsdom); cobertura v8 no segundo |
 | `npm run check:mobile` | Playwright/Chromium: `scrollWidth <= 390` nas 4 telas, claro e escuro (`BASE_URL`, `SHOTS_DIR`, `CHROMIUM_PATH` opcionais) |
-| `npm run contract:update` | Substitui o snapshot de teste pelo `../backend/openapi.yaml` |
+| `npm run contract:update` | Copia `../backend/openapi.yaml` para o snapshot e roda `npm test` |
 
 ## Contrato
 
-`src/test/openapi.snapshot.yaml` é uma **cópia** do contrato da Fase 4. Na integração com a 4a, rode
-`npm run contract:update`. O teste `src/test/contract.test.ts` valida contra o snapshot, com um validador
-próprio (`openapiSchema.ts`, usa a lib `yaml`): chaves `required`, tipos (inclusive `integer`), enums
-(tiers e estados do breaker), `maxLength` do `promptPreview`, limites e default de `limit` e `window`,
-para as fixtures e para cada resposta do mock. Os enums do cliente (`src/api/types.ts`) também são comparados ao snapshot.
+`src/test/openapi.snapshot.yaml` é uma cópia **idêntica** do `backend/openapi.yaml` da 4a (schemas `MetricsSummary`,
+`CircuitBreakerInfo`, `ErrorResponse`, `GET /actuator/health`, header `X-Client-Id`). Na integração, rode
+`npm run contract:update`. O teste `src/test/contract.test.ts` valida contra o snapshot, resolvendo as respostas pelo
+CAMINHO (`paths./api/v1/metrics/summary.get.responses.200` etc.) com um validador próprio (`openapiSchema.ts`,
+lib `yaml`): `required`, tipos (inclusive `integer`), enums, `maxLength` do `promptPreview`, limites e default de
+`limit` e `window`, para as fixtures e cada resposta do mock. Os enums do cliente (`src/api/types.ts`) também são
+comparados ao snapshot. Renomear uma chave só em `types.ts` é pego pelo `tsc --noEmit` que o `npm test` executa.
+
+## Node e Docker
+
+O projeto exige **Node >= 22.12** (`engines`, `.nvmrc`): vite 8, eslint 10, vitest 5 e jsdom 31 não rodam no Node 20.
+O `dashboard/Dockerfile` (branch 4c) deve usar `node:22-alpine`; o `.dockerignore` não exclui `src` nem `mock`
+(o `tsc` precisa de `mock/`).
 
 Mutações manuais que o teste detectou (todas revertidas): tipo errado no mock (`p95LatencyMs` string),
 estado de breaker fora do enum, campo obrigatório removido, enum alterado no snapshot e `promptPreview` com mais de 80 caracteres.
@@ -48,7 +56,7 @@ estado de breaker fora do enum, campo obrigatório removido, enum alterado no sn
 
 Tema claro/escuro (segue `prefers-color-scheme`, escolha salva em `localStorage`). `styles.test.ts` calcula o
 contraste de todos os pares texto/fundo usados nos dois temas (>= 4,5:1; barras do gráfico >= 3:1).
-Link "Pular para o conteúdo", foco visível, navegação por teclado, `aria-live` nas atualizações, barras de progresso
+Link "Pular para o conteúdo", foco visível, navegação por teclado, `aria-live` em erros e mudanças de estado (o carimbo "Atualizado às" não é anunciado), barras de progresso
 com `role="progressbar"`. Estados não dependem só de cor (o badge traz o texto). Abaixo de 640 px as tabelas viram cartões empilhados.
 
 ## Screenshots
