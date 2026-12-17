@@ -27,3 +27,8 @@ coverage/
 # Logs
 *.log
 logs/
+
+# Python
+__pycache__/
+*.pyc
+test-results.json

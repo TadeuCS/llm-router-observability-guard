@@ -11,8 +11,15 @@ spring:
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    # Bancos legados (ddl-auto update, sem flyway_schema_history) sao adotados com baseline na V1 e a V2 os atualiza.
+    # baseline-version 1 (e nao 0): com 0 a V1 rodaria e falharia em "table already exists".
+    baseline-on-migrate: true
+    baseline-version: "1"
   data:
     redis:
       host: ${SPRING_DATA_REDIS_HOST:localhost}
@@ -25,16 +32,48 @@ management:
         include: health,info,metrics,circuitbreakers
   endpoint:
     health:
-      show-details: always
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        # liveness: so o estado do processo (nunca depende de banco/Redis, senao o orquestrador reinicia a toa)
+        liveness:
+          include: livenessState
+        # readiness: banco sim; Redis NAO, pois rate limit e cache de idempotencia sao fail-open
+        readiness:
+          include: readinessState,db
 
 llm:
   router:
     idempotency-ttl-seconds: 3600
+    max-prompt-bytes: 16384
+    # Proxies cujo X-Forwarded-For e confiavel (IPs/CIDRs). Padrao: so loopback; o compose passa o IP do Traefik.
+    # Lista vazia = nunca confia no cabecalho. Ajuste via LLM_ROUTER_TRUSTED_PROXIES (separado por virgula).
+    trusted-proxies: ${LLM_ROUTER_TRUSTED_PROXIES:127.0.0.0/8,::1}
+    rate-limit:
+      max-requests: 60
+      window-seconds: 60
+    http:
+      connect-timeout-ms: 3000
+      read-timeout-ms: 30000
+    alerts:
+      dedupe-seconds: 900
+      check-interval-seconds: 60
+    pricing:
+      # USD por 1M de tokens (modelos ausentes = gratuitos)
+      tier0-reference: {input-per-mtok-usd: 3.0, output-per-mtok-usd: 15.0}
+      models:
+        claude-3-5-sonnet-20241022: {input-per-mtok-usd: 3.0, output-per-mtok-usd: 15.0}
+        gemini-1.5-pro: {input-per-mtok-usd: 1.25, output-per-mtok-usd: 5.0}
     daily-cost-threshold-usd: 5.0
     p95-latency-sla-ms: 2500
+    # Janela do p95 do resumo e do SlaMonitor (ex.: 1h, 24h, 7d)
+    metrics-window: ${LLM_ROUTER_METRICS_WINDOW:24h}
     tier0:
       anthropic-api-key: ${ANTHROPIC_API_KEY:}
       gemini-api-key: ${GEMINI_API_KEY:}
+      anthropic-base-url: https://api.anthropic.com
+      gemini-base-url: https://generativelanguage.googleapis.com
       anthropic-model: claude-3-5-sonnet-20241022
       gemini-model: gemini-1.5-pro
     tier1:
@@ -68,7 +107,14 @@ resilience4j:
         waitDuration: 300ms
         enableExponentialBackoff: true
         exponentialBackoffMultiplier: 2
+        enableRandomizedWait: true
+        randomizedWaitFactor: 0.5
   circuitbreaker:
+    configs:
+      default:
+        # 400/401/404 = configuracao ou requisicao ruim, nao saude do provedor: nao contam como falha
+        ignoreExceptions:
+          - com.tadeu.llmrouter.provider.ProviderClientErrorException
     instances:
       tier0:
         slidingWindowSize: 10
