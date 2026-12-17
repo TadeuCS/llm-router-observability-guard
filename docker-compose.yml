@@ -194,6 +194,8 @@ volumes:
 
 networks:
   llm-router-net:
+    # Nome fixo: o provider Docker do Traefik (--providers.docker.network) usa o nome real, sem prefixo do projeto.
+    name: llm-router-net
     driver: bridge
     ipam:
       config:

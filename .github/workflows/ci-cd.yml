@@ -140,7 +140,10 @@ jobs:
           ss -ltnp || true
           docker network ls
           docker ps -a
-          docker network inspect llm-router-observability-guard_llm-router-net
+          docker logs llm-router-traefik --tail 80
+          curl -si http://127.0.0.1:18090/api/http/routers || true
+          curl -si http://127.0.0.1:18090/api/http/services || true
+          docker network inspect llm-router-net
           for c in $(docker ps -aq); do
             docker inspect --format '{{.Name}} {{.State.Status}} {{json .NetworkSettings.Networks}}' "$c"
           done

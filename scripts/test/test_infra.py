@@ -132,6 +132,12 @@ class ComposeTest(unittest.TestCase):
         # evita deadlock: apps ficam healthy independentemente do gateway
         self.assertNotIn("app-1", self.svc["traefik"].get("depends_on", {}))
 
+    def test_should_name_network_as_traefik_docker_provider_expects(self):
+        """Compose prefixa o nome da rede com o projeto; o provider Docker do Traefik precisa do nome real."""
+        cmd = next(c for c in self.svc["traefik"]["command"] if c.startswith("--providers.docker.network="))
+        wanted = cmd.split("=", 1)[1]
+        self.assertEqual(self.cfg["networks"]["llm-router-net"]["name"], wanted)
+
     def test_should_cover_compose_variables_in_env_example(self):
         text = (ROOT / ".env.example").read_text()
         for var in ("POSTGRES_PORT", "REDIS_PORT", "LOCALSTACK_PORT", "HTTP_PORT", "TRAEFIK_DASHBOARD_PORT", "DASHBOARD_PORT"):
