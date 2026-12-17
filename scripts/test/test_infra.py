@@ -205,6 +205,14 @@ class DashboardTest(unittest.TestCase):
         for entry in ("node_modules", "dist", "coverage", ".git", "docs", "mock"):
             self.assertIn(entry, lines)
 
+    def test_should_build_dashboard_with_node_22_or_newer(self):
+        """Vite 8, rolldown e vitest 5 exigem Node >= 22.12."""
+        from_lines = re.findall(r"(?m)^FROM\s+(\S+)", (ROOT / "dashboard/Dockerfile").read_text())
+        build_image = from_lines[0]
+        match = re.match(r"node:(\d+)", build_image)
+        self.assertIsNotNone(match, f"imagem de build nao e node: {build_image}")
+        self.assertGreaterEqual(int(match.group(1)), 22, build_image)
+
 
 class RepoHygieneTest(unittest.TestCase):
     def test_should_not_track_python_bytecode(self):
