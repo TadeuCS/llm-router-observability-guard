@@ -1,5 +1,6 @@
 # LLM Router, Observability & Guardrails
 
+![CI](https://github.com/TadeuCS/llm-router-observability-guard/actions/workflows/ci-cd.yml/badge.svg?branch=main)
 ![backend tests](https://img.shields.io/badge/backend%20tests-130%20passing-brightgreen)
 ![backend coverage](https://img.shields.io/badge/backend%20coverage-95.9%25-brightgreen)
 ![dashboard tests](https://img.shields.io/badge/dashboard%20tests-72%20passing-brightgreen)
@@ -9,7 +10,7 @@
 
 Gateway em Java/Spring Boot que roteia chamadas de chat entre provedores de LLM por tier de custo e qualidade, com fallback, guardrails e observabilidade, e um painel React para acompanhar tudo.
 
-> Badges estáticos, atualizados manualmente a partir da última medição local em 2026-12-17 (base `204d876`):
+> Badges estáticos, atualizados manualmente a partir da última medição local em 2026-12-17 (antes da reescrita do histórico; o SHA original não existe mais):
 > `cd backend && mvn -B -ntp verify` (cobertura de linhas JaCoCo, `target/site/jacoco/jacoco.csv`) e
 > `cd dashboard && npx vitest run --coverage` (linhas). O gate de CI exige >= 90% nos dois.
 
@@ -19,7 +20,7 @@ Gateway em Java/Spring Boot que roteia chamadas de chat entre provedores de LLM 
 - **Solução:** 4 tiers (pago complexo, rápido gratuito, código gratuito, local). O `taskType` define a ordem; 429, 5xx, timeout ou circuit aberto avançam ao próximo tier.
 - **Guardrails:** detector heurístico de prompt injection na entrada (403), redação de e-mail, CPF e chaves de API na saída, rate limit por cliente e cache idempotente, ambos em Redis e fail-open.
 - **Observabilidade:** auditoria em PostgreSQL, métricas (p50/p95, custo, economia FinOps contra o Tier 0), estado dos circuit breakers e alertas (Discord/LangSmith).
-- **Entrega:** compose local com Traefik e 2 réplicas, manifestos GitOps para ArgoCD, pipelines GitHub Actions e GitLab CI (ainda não executados em runners reais).
+- **Entrega:** compose local com Traefik e 2 réplicas, manifestos GitOps para ArgoCD, pipelines GitHub Actions (verde na `main`, veja "Estado e limitações") e GitLab CI (nunca executado em runner real).
 
 ## Destaques de engenharia
 
@@ -156,7 +157,8 @@ Linters usados localmente via Docker: `hadolint/hadolint`, `koalaman/shellcheck`
 - `/actuator/health` é público via Traefik e não expõe detalhes (`show-details: never`).
 - Dashboard do Traefik (`--api.insecure=true`) sem autenticação: só em 127.0.0.1.
 - Sem TLS no compose; em produção termine TLS no ingress.
-- Nada foi publicado nem implantado: pipelines **não foram executadas** em runners reais (o GitLab YAML só passou em parser YAML) e o deploy é apenas emulado.
+- CI executado no GitHub Actions: `ci-cd` verde na `main` em 2026-12-17, commit `af19875`, com os jobs Build e testes (backend), Lint, testes e cobertura (dashboard), Testes de infraestrutura, SAST e segredos e Deploy emulado (compose + LocalStack).
+- Nada foi publicado nem implantado: o deploy é apenas emulado (compose + LocalStack) e o pipeline do GitLab nunca rodou em runner real (o YAML só passou em parser YAML). Os números dos badges seguem sendo a medição local.
 - Nenhum segredo no repositório; chaves via `.env` (local) ou Secret do cluster.
 - Backlog: painel em Flutter, docker-socket-proxy por padrão, TLS, Sealed Secrets.
 
