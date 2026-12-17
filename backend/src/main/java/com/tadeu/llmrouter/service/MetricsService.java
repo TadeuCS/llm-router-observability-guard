@@ -22,7 +22,9 @@ import java.util.Map;
 
 /**
  * Telemetry read model. All aggregates run in the database. Percentiles are nearest-rank: with n ordered samples
- * the p-th percentile is the sample at rank ceil(p*n); we fetch only that single row (page of size 1).
+ * the p-th percentile is the sample at rank ceil(p*n); we fetch only that single row (page of size 1). The summary
+ * p95 covers only the last {@code llm.router.metrics-window} (default 24h), so the scan is bounded by
+ * idx_audit_created_at instead of the whole history; the totals in the summary remain lifetime counters.
  */
 @Service
 public class MetricsService {
@@ -52,9 +54,10 @@ public class MetricsService {
 
     public MetricsSummaryResponse summary() {
         Instant startOfDay = LocalDate.now(clock.withZone(ZoneOffset.UTC)).atStartOfDay().toInstant(ZoneOffset.UTC);
-        long served = repo.countServed();
-        double p95 = served == 0 ? 0 : repo.servedLatenciesOrdered(PageRequest.of(rankIndex(served, 0.95), 1)).stream()
-                .findFirst().orElse(0L);
+        Instant windowStart = clock.instant().minus(props.metricsWindow());
+        long served = repo.countServedSince(windowStart);
+        double p95 = served == 0 ? 0 : repo.servedLatenciesSince(windowStart, PageRequest.of(rankIndex(served, 0.95), 1))
+                .stream().findFirst().orElse(0L);
 
         Map<String, String> states = new LinkedHashMap<>();
         Map<String, Long> byTier = new LinkedHashMap<>();

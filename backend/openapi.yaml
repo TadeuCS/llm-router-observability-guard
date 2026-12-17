@@ -46,6 +46,7 @@ paths:
   /api/v1/metrics/summary:
     get:
       summary: Resumo de métricas
+      description: Totais (totalRequests, custo, economia, requestsByTier) são acumulados desde sempre; p95LatencyMs considera só a janela configurada (llm.router.metrics-window, padrão 24h).
       responses:
         "200":
           description: OK
@@ -151,7 +152,7 @@ components:
         fallbackCount: {type: integer}
         totalEstimatedCostUsd: {type: number}
         totalFinopsSavingsUsd: {type: number}
-        p95LatencyMs: {type: number}
+        p95LatencyMs: {type: number, description: "p95 (nearest-rank) das requisições servidas na janela llm.router.metrics-window (padrão 24h), não do histórico inteiro; também é o valor comparado ao SLA."}
         dailyCostUsd: {type: number}
         dailyCostThresholdUsd: {type: number}
         p95LatencySlaMs: {type: number}

@@ -25,6 +25,6 @@ public final class TestFixtures {
                 new Tier2Config("ork", "https://openrouter.test/api/v1", List.of("m1:free", "m2:free")),
                 new Tier3Config(true, "http://local.test:11434", "qwen-local"),
                 new ObservabilityConfig("ls", "https://smith.test/runs", "proj", "https://discord.test/hook/secret"),
-                List.of("10.0.0.0/8"));
+                List.of("10.0.0.0/8"), java.time.Duration.ofHours(24));
     }
 }

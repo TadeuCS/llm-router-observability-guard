@@ -3,6 +3,7 @@ package com.tadeu.llmrouter.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -22,7 +23,9 @@ public record LlmRouterProperties(
         Tier3Config tier3,
         ObservabilityConfig observability,
         /** IPs/CIDRs of reverse proxies whose X-Forwarded-For is trusted (empty = never trust the header). */
-        @DefaultValue List<String> trustedProxies
+        @DefaultValue List<String> trustedProxies,
+        /** Window of the summary p95 and of the SLA monitor (bounded scan on idx_audit_created_at). */
+        @DefaultValue("24h") Duration metricsWindow
 ) {
     public record RateLimitConfig(
             @DefaultValue("60") int maxRequests,

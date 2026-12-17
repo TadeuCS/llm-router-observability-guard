@@ -54,6 +54,8 @@ llm:
         gemini-1.5-pro: {input-per-mtok-usd: 1.25, output-per-mtok-usd: 5.0}
     daily-cost-threshold-usd: 5.0
     p95-latency-sla-ms: 2500
+    # Janela do p95 do resumo e do SlaMonitor (ex.: 1h, 24h, 7d)
+    metrics-window: ${LLM_ROUTER_METRICS_WINDOW:24h}
     tier0:
       anthropic-api-key: ${ANTHROPIC_API_KEY:}
       gemini-api-key: ${GEMINI_API_KEY:}

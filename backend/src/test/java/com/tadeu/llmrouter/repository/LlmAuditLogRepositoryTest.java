@@ -46,7 +46,6 @@ class LlmAuditLogRepositoryTest {
         assertThat(repo.countRequests()).isEqualTo(7);
         assertThat(repo.countByBlockedPromptInjectionTrue()).isEqualTo(2);
         assertThat(repo.countFallbacks()).isEqualTo(1);
-        assertThat(repo.countServed()).isEqualTo(4);
     }
 
     @Test
@@ -67,10 +66,14 @@ class LlmAuditLogRepositoryTest {
     }
 
     @Test
-    @DisplayName("pagina latências ordenadas para percentil nearest-rank")
-    void pagesOrderedLatencies() {
-        assertThat(repo.servedLatenciesOrdered(PageRequest.of(0, 1))).containsExactly(50L);
-        assertThat(repo.servedLatenciesOrdered(PageRequest.of(3, 1))).containsExactly(900L);
+    @DisplayName("p95 por janela ignora linhas fora da janela (a de 3 dias com 50 ms não entra)")
+    void servedLatenciesIgnoreRowsOutsideWindow() {
+        Instant since = now.minus(1, ChronoUnit.DAYS);
+
+        assertThat(repo.countServedSince(since)).isEqualTo(3);
+        assertThat(repo.servedLatenciesSince(since, PageRequest.of(0, 1))).containsExactly(100L);
+        assertThat(repo.servedLatenciesSince(since, PageRequest.of(2, 1))).containsExactly(900L);
+        assertThat(repo.countServedSince(now.minus(7, ChronoUnit.DAYS))).isEqualTo(4);
     }
 
     @Test

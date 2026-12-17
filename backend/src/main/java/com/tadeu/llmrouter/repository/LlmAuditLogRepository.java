@@ -34,15 +34,15 @@ public interface LlmAuditLogRepository extends JpaRepository<LlmAuditLog, Long> 
     @Query("SELECT COUNT(l) FROM LlmAuditLog l WHERE " + SERVED + " AND l.fallbackTriggered = true")
     long countFallbacks();
 
-    @Query("SELECT COUNT(l) FROM LlmAuditLog l WHERE " + SERVED)
-    long countServed();
+    @Query("SELECT COUNT(l) FROM LlmAuditLog l WHERE " + SERVED + " AND l.createdAt >= :since")
+    long countServedSince(Instant since);
 
     @Query("SELECT new com.tadeu.llmrouter.repository.TierCount(l.tierUsed, COUNT(l)) FROM LlmAuditLog l "
             + "WHERE " + SERVED + " AND l.tierUsed IS NOT NULL GROUP BY l.tierUsed")
     List<TierCount> countServedByTier();
 
-    @Query("SELECT l.latencyMs FROM LlmAuditLog l WHERE " + SERVED + " ORDER BY l.latencyMs ASC")
-    List<Long> servedLatenciesOrdered(Pageable page);
+    @Query("SELECT l.latencyMs FROM LlmAuditLog l WHERE " + SERVED + " AND l.createdAt >= :since ORDER BY l.latencyMs ASC")
+    List<Long> servedLatenciesSince(Instant since, Pageable page);
 
     @Query("SELECT new com.tadeu.llmrouter.repository.ModelAggregate(l.provider, l.model, l.tierUsed, COUNT(l), "
             + "SUM(CASE WHEN l.errorClass IS NULL THEN 0L ELSE 1L END), "

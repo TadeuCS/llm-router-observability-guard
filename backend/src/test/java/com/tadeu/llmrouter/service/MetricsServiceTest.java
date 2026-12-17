@@ -63,8 +63,9 @@ class MetricsServiceTest {
         when(repo.sumCost()).thenReturn(1.5);
         when(repo.sumSavings()).thenReturn(4.5);
         when(repo.sumCostSince(Instant.parse("2026-01-01T00:00:00Z"))).thenReturn(0.7);
-        when(repo.countServed()).thenReturn(20L);
-        when(repo.servedLatenciesOrdered(PageRequest.of(18, 1))).thenReturn(List.of(820L));
+        Instant windowStart = NOW.minus(java.time.Duration.ofHours(24));
+        when(repo.countServedSince(windowStart)).thenReturn(20L);
+        when(repo.servedLatenciesSince(windowStart, PageRequest.of(18, 1))).thenReturn(List.of(820L));
         when(repo.countServedByTier()).thenReturn(List.of(new TierCount(LlmTier.TIER_1_FAST_FREE, 8L)));
         cbs.circuitBreaker("tier1").transitionToOpenState();
 
@@ -86,6 +87,22 @@ class MetricsServiceTest {
     @DisplayName("sem requisições servidas o p95 é zero e nenhuma consulta de latência é feita")
     void emptySummary() {
         assertThat(service.summary().p95LatencyMs()).isZero();
+    }
+
+    @Test
+    @DisplayName("p95 do resumo usa a janela configurada (metrics-window), não o histórico inteiro")
+    void summaryP95UsesConfiguredWindow() {
+        var base = TestFixtures.properties();
+        var props = new com.tadeu.llmrouter.config.LlmRouterProperties(base.idempotencyTtlSeconds(), 5, 2500, 16384,
+                base.rateLimit(), base.http(), base.alerts(), base.pricing(), base.tier0(), base.tier1(), base.tier2(),
+                base.tier3(), base.observability(), base.trustedProxies(), java.time.Duration.ofHours(1));
+        MetricsService hourly = new MetricsService(repo, props, cbs, invoker, Clock.fixed(NOW, ZoneOffset.UTC));
+        Instant since = NOW.minus(java.time.Duration.ofHours(1));
+        when(repo.countServedSince(since)).thenReturn(10L);
+        when(repo.servedLatenciesSince(since, PageRequest.of(9, 1))).thenReturn(List.of(1234L));
+
+        assertThat(hourly.summary().p95LatencyMs()).isEqualTo(1234.0);
+        verify(repo, org.mockito.Mockito.never()).countServedSince(NOW.minus(java.time.Duration.ofHours(24)));
     }
 
     @Test
