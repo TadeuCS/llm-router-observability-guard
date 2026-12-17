@@ -1,0 +1,44 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-router
+  labels: {app: llm-router}
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: llm-router}
+  template:
+    metadata:
+      labels: {app: llm-router}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: backend
+          image: registry.example.com/llm-router/backend:0.1.0 # a tag e atualizada pelo job gitops
+          ports:
+            - {name: http, containerPort: 8080}
+          envFrom:
+            - secretRef: {name: llm-router-secrets} # chaves de LLM, DB e Discord: criar fora do git
+          env:
+            - {name: SPRING_PROFILES_ACTIVE, value: docker}
+          resources:
+            requests: {cpu: 250m, memory: 384Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+          readinessProbe:
+            httpGet: {path: /actuator/health, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /actuator/health, port: http}
+            initialDelaySeconds: 40
+            periodSeconds: 15
+      volumes:
+        - {name: tmp, emptyDir: {}}
