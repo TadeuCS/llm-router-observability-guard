@@ -75,7 +75,7 @@ DISABLED. 429/5xx/timeout/circuit aberto aciona o próximo tier (`fallbackTrigge
 | Dados | PostgreSQL (auditoria), Redis (rate limit e idempotência) |
 | Gateway e infra | Traefik, Docker Compose, LocalStack, manifestos Kubernetes, ArgoCD |
 | CI/CD | GitHub Actions, GitLab CI |
-| Segurança no CI | gitleaks, semgrep, actionlint, zizmor, hadolint, shellcheck |
+| Segurança | gitleaks e semgrep no CI; hadolint, shellcheck, actionlint e zizmor localmente via Docker |
 
 ## Como rodar
 
