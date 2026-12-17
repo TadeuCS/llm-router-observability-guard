@@ -49,7 +49,12 @@ const ok = (body) => ({ status: 200, body });
 
 /** @param {string} rawUrl caminho com query string, ex.: /api/v1/metrics/models?window=1h */
 export function handle(rawUrl) {
-  const url = new URL(rawUrl, 'http://mock.local');
+  let url;
+  try {
+    url = new URL(rawUrl, 'http://mock.local');
+  } catch {
+    return fail(400, 'URL invalida', 'VALIDATION_ERROR');
+  }
   switch (url.pathname) {
     case '/api/v1/metrics/summary':
       return ok(summary);

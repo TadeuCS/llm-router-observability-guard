@@ -36,7 +36,7 @@ export function StateView<T>({ state, onRetry, isEmpty, emptyMessage, children }
         </p>
       )}
       {isEmpty?.(state.data) ? <p className="state">{emptyMessage}</p> : children(state.data)}
-      <p role="status" aria-live="polite" aria-label="Última atualização" className="updated">
+      <p className="updated">
         Atualizado às {time.format(state.updatedAt)}
       </p>
     </>

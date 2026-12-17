@@ -117,4 +117,27 @@ describe('usePolling', () => {
     expect(fn).toHaveBeenCalledTimes(1);
     spy.mockRestore();
   });
+
+  it('atualiza imediatamente quando a aba volta a ficar visivel', async () => {
+    const fn = vi.fn(async () => 'x');
+    renderHook(() => usePolling(fn, 60_000, []));
+    await flush();
+    expect(fn).toHaveBeenCalledTimes(1);
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(fn).toHaveBeenCalledTimes(2);
+    const spy = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(fn).toHaveBeenCalledTimes(2);
+    spy.mockRestore();
+  });
+
+  it('transforma excecao sincrona de fn em erro de estado', async () => {
+    const { result } = renderHook(() =>
+      usePolling(() => {
+        throw new RangeError('janela invalida');
+      }, 0, []),
+    );
+    await flush();
+    expect(result.current.state.status === 'error' && result.current.state.error.message).toBe('janela invalida');
+  });
 });

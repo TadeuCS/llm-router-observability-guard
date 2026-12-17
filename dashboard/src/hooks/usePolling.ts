@@ -26,7 +26,8 @@ export function usePolling<T>(fn: (signal: AbortSignal) => Promise<T>, intervalM
       ctrlRef.current?.abort();
       const ctrl = new AbortController();
       ctrlRef.current = ctrl;
-      run(ctrl.signal).then(
+      // o construtor captura excecao sincrona de fn (ex.: RangeError do cliente) como rejeicao
+      new Promise<T>((resolve) => resolve(run(ctrl.signal))).then(
         (data) => !ctrl.signal.aborted && setState({ status: 'success', data, updatedAt: Date.now() }),
         (e: unknown) => {
           if (ctrl.signal.aborted) return;
@@ -42,8 +43,13 @@ export function usePolling<T>(fn: (signal: AbortSignal) => Promise<T>, intervalM
 
   useEffect(() => {
     if (intervalMs <= 0) return;
-    const id = setInterval(() => !document.hidden && loadRef.current(), intervalMs);
-    return () => clearInterval(id);
+    const refresh = () => !document.hidden && loadRef.current();
+    const id = setInterval(refresh, intervalMs);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, [intervalMs, run, tick]);
 
   return { state, reload: () => setTick((t) => t + 1) };

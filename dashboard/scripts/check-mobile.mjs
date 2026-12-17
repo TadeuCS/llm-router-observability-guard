@@ -16,7 +16,7 @@ try {
       await page.addInitScript((t) => localStorage.setItem('theme', t), theme);
       await page.goto(base);
       await page.getByRole('button', { name, exact: true }).click();
-      await page.getByRole('status', { name: 'Última atualização' }).waitFor();
+      await page.getByText(/Atualizado às/).waitFor();
       const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
       console.log(`${name} (${theme}): scrollWidth=${scrollWidth}`);
       if (scrollWidth > WIDTH) failed = true;

@@ -62,6 +62,12 @@ describe('contrato HTTP (snapshot do openapi)', () => {
     }
   });
 
+  it('mock devolve 400 ErrorResponse para URL invalida', () => {
+    const r = handle('//');
+    expect(r.status).toBe(400);
+    expect(validate(responseSchema(MODELS, '400'), r.body, 'erro')).toEqual([]);
+  });
+
   it('cliente respeita minimum, maximum e default de limit', async () => {
     const { minimum, maximum, default: def } = queryParam('/api/v1/guard/events', 'limit');
     const urls: string[] = [];

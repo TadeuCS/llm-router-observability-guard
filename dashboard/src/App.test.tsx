@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from './App';
 import { fakeClient } from './test/fakeClient';
@@ -59,10 +59,9 @@ describe('App', () => {
     expect(select).toHaveValue('0');
   });
 
-  it('anuncia a ultima atualizacao em regiao aria-live', async () => {
+  it('mostra o carimbo de ultima atualizacao sem anuncia-lo a leitores de tela', async () => {
     render(<App client={fakeClient()} />);
-    const live = await screen.findByRole('status', { name: /última atualização/i });
-    expect(live).toHaveAttribute('aria-live', 'polite');
-    expect(await within(live).findByText(/atualizado às/i)).toBeInTheDocument();
+    const stamp = await screen.findByText(/atualizado às/i);
+    expect(stamp.closest('[aria-live],[role=status],[role=alert]')).toBeNull();
   });
 });
