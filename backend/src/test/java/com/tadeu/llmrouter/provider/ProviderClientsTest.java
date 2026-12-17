@@ -103,10 +103,16 @@ class ProviderClientsTest {
         server.expect(requestTo("https://groq.test/openai/v1/chat/completions")).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
         server.expect(requestTo("https://groq.test/openai/v1/chat/completions")).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
 
-        for (int i = 0; i < 2; i++) {
-            assertThatThrownBy(() -> c.complete("oi"))
-                    .isInstanceOfSatisfying(ProviderException.class, e -> assertThat(e.isRetryable()).isTrue());
-        }
+        assertThatThrownBy(() -> c.complete("oi"))
+                .isInstanceOfSatisfying(ProviderException.class, e -> {
+                    assertThat(e.isRetryable()).isTrue();
+                    assertThat(e.isRateLimited()).isTrue();
+                });
+        assertThatThrownBy(() -> c.complete("oi"))
+                .isInstanceOfSatisfying(ProviderException.class, e -> {
+                    assertThat(e.isRetryable()).isTrue();
+                    assertThat(e.isRateLimited()).isFalse();
+                });
     }
 
     @Test
@@ -115,7 +121,7 @@ class ProviderClientsTest {
         server.expect(requestTo("https://groq.test/openai/v1/chat/completions")).andRespond(withStatus(HttpStatus.UNAUTHORIZED));
 
         assertThatThrownBy(() -> groq().complete("segredo-no-prompt"))
-                .isInstanceOfSatisfying(ProviderException.class, e -> {
+                .isInstanceOfSatisfying(ProviderClientErrorException.class, e -> {
                     assertThat(e.isRetryable()).isFalse();
                     assertThat(e.getMessage()).doesNotContain("segredo-no-prompt").contains("401");
                     assertThat(e.provider()).isEqualTo("groq");

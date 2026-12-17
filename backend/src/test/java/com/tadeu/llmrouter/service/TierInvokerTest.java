@@ -2,6 +2,7 @@ package com.tadeu.llmrouter.service;
 
 import com.tadeu.llmrouter.model.LlmTier;
 import com.tadeu.llmrouter.provider.LlmProviderClient;
+import com.tadeu.llmrouter.provider.ProviderClientErrorException;
 import com.tadeu.llmrouter.provider.ProviderException;
 import com.tadeu.llmrouter.provider.ProviderResult;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
@@ -117,6 +118,48 @@ class TierInvokerTest {
 
         assertThat(bad.calls.get()).isEqualTo(callsBefore);
         assertThat(cbRegistry.circuitBreaker("tier1").getState()).isEqualTo(CircuitBreaker.State.OPEN);
+    }
+
+    @Test
+    @DisplayName("429 não é retentado: passa direto ao próximo modelo do tier sem esgotar as 3 tentativas")
+    void rateLimitMovesToNextModelWithoutRetrying() {
+        Fake limited = new Fake("limited", true, n -> { throw new ProviderException("HTTP 429", "limited", "m", true, 429, null); });
+        Fake next = new Fake("next", true, n -> ok("next"));
+
+        ProviderResult r = invoker(limited, next).invoke(LlmTier.TIER_1_FAST_FREE, "oi");
+
+        assertThat(limited.calls.get()).isEqualTo(1);
+        assertThat(r.provider()).isEqualTo("next");
+    }
+
+    @Test
+    @DisplayName("pior caso do Tier 2 com 5 modelos: 429 em todos custa 5 chamadas (e não 15)")
+    void allModelsRateLimitedCostsOneCallEach() {
+        List<Fake> models = java.util.stream.IntStream.range(0, 5)
+                .mapToObj(i -> new Fake("m" + i, true, n -> { throw new ProviderException("HTTP 429", "openrouter", "m", true, 429, null); }))
+                .toList();
+
+        assertThatThrownBy(() -> invoker(models.toArray(LlmProviderClient[]::new)).invoke(LlmTier.TIER_1_FAST_FREE, "oi"))
+                .isInstanceOf(ProviderException.class);
+
+        assertThat(models.stream().mapToInt(f -> f.calls.get()).sum()).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("erros 4xx não retentáveis (400/401/404) não contam como falha do circuit breaker")
+    void clientErrorsDoNotOpenTheBreaker() {
+        cbRegistry = CircuitBreakerRegistry.of(CircuitBreakerConfig.custom()
+                .slidingWindowSize(2).minimumNumberOfCalls(2).failureRateThreshold(50)
+                .ignoreExceptions(ProviderClientErrorException.class).build());
+        Fake unauthorized = new Fake("bad", true, n -> { throw new ProviderClientErrorException("HTTP 401", "bad", "m", 401); });
+        TierInvoker invoker = invoker(unauthorized);
+
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> invoker.invoke(LlmTier.TIER_1_FAST_FREE, "oi")).isInstanceOf(ProviderClientErrorException.class);
+        }
+
+        assertThat(cbRegistry.circuitBreaker("tier1").getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+        assertThat(unauthorized.calls.get()).isEqualTo(5);
     }
 
     private TierInvoker invoker(LlmProviderClient... clients) {

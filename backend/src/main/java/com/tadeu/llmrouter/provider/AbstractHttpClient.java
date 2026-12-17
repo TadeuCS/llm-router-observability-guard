@@ -46,8 +46,11 @@ abstract class AbstractHttpClient implements LlmProviderClient {
             return node == null ? com.fasterxml.jackson.databind.node.MissingNode.getInstance() : node;
         } catch (RestClientResponseException e) {
             int status = e.getStatusCode().value();
-            throw new ProviderException(provider + " returned HTTP " + status, provider, model,
-                    status == 429 || status >= 500, null);
+            String message = provider + " returned HTTP " + status;
+            if (status >= 400 && status < 500 && status != 429) {
+                throw new ProviderClientErrorException(message, provider, model, status);
+            }
+            throw new ProviderException(message, provider, model, status == 429 || status >= 500, status, null);
         } catch (ResourceAccessException e) {
             throw new ProviderException(provider + " I/O failure: " + e.getClass().getSimpleName(), provider, model, true, null);
         } catch (RestClientException | HttpMessageConversionException e) {

@@ -1,5 +1,7 @@
 package com.tadeu.llmrouter;
 
+import com.tadeu.llmrouter.provider.ProviderClientErrorException;
+import com.tadeu.llmrouter.provider.ProviderException;
 import com.tadeu.llmrouter.service.RouterService;
 import com.tadeu.llmrouter.web.ChatController;
 import com.tadeu.llmrouter.web.MetricsController;
@@ -33,5 +35,17 @@ class ApplicationContextTest {
         assertThat(metrics).isNotNull();
         assertThat(breakers.getAllCircuitBreakers()).extracting(b -> b.getName())
                 .contains("tier0", "tier1", "tier2", "tier3");
+    }
+
+    @Test
+    @DisplayName("breakers dos 4 tiers ignoram erros 4xx não retentáveis (YAML) e continuam contando 5xx")
+    void breakersIgnoreClientErrorsFromYaml() {
+        for (String name : new String[]{"tier0", "tier1", "tier2", "tier3"}) {
+            var predicate = breakers.circuitBreaker(name).getCircuitBreakerConfig().getRecordExceptionPredicate();
+            var ignore = breakers.circuitBreaker(name).getCircuitBreakerConfig().getIgnoreExceptionPredicate();
+            assertThat(ignore.test(new ProviderClientErrorException("HTTP 401", "p", "m", 401))).isTrue();
+            assertThat(ignore.test(new ProviderException("HTTP 503", "p", "m", true, null))).isFalse();
+            assertThat(predicate.test(new ProviderException("HTTP 503", "p", "m", true, null))).isTrue();
+        }
     }
 }
