@@ -3,15 +3,18 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "dev": "vite",
     "mock": "node mock/server.mjs",
     "build": "tsc --noEmit && vite build",
     "lint": "eslint src mock scripts --max-warnings 0",
-    "test": "vitest run",
+    "test": "tsc --noEmit && vitest run",
     "test:coverage": "vitest run --coverage",
     "check:mobile": "node scripts/check-mobile.mjs",
-    "contract:update": "cp ../backend/openapi.yaml src/test/openapi.snapshot.yaml"
+    "contract:update": "cp ../backend/openapi.yaml src/test/openapi.snapshot.yaml && npm test"
   },
   "dependencies": {
     "react": "^18.3.1",

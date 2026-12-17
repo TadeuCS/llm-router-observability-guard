@@ -37,7 +37,7 @@ export interface ModelMetricsResponse {
   models: ModelMetric[];
 }
 
-export interface CircuitBreaker {
+export interface CircuitBreakerInfo {
   name: string;
   tier: LlmTier;
   state: BreakerState;
@@ -48,7 +48,7 @@ export interface CircuitBreaker {
   notPermittedCalls: number;
 }
 export interface CircuitBreakersResponse {
-  breakers: CircuitBreaker[];
+  breakers: CircuitBreakerInfo[];
 }
 
 export interface GuardEvent {

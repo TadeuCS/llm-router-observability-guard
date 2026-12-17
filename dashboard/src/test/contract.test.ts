@@ -1,10 +1,15 @@
-import { enumOf, queryParam, spec, validate } from './openapiSchema';
+import { enumOf, queryParam, responseSchema, spec, validate } from './openapiSchema';
 import { breakers, guardEvents, models, summary } from './fixtures';
 import { handle } from '../../mock/app.mjs';
 import { createClient } from '../api/client';
 import { BREAKER_STATES, TIERS, WINDOWS } from '../api/types';
 
 const body = (path: string) => handle(path).body;
+const SUMMARY = '/api/v1/metrics/summary';
+const MODELS = '/api/v1/metrics/models';
+const BREAKERS = '/api/v1/circuit-breakers';
+const EVENTS = '/api/v1/guard/events';
+const ok = (path: string) => responseSchema(path);
 
 describe('contrato HTTP (snapshot do openapi)', () => {
   it('le enums e parametros do snapshot', () => {
@@ -20,18 +25,18 @@ describe('contrato HTTP (snapshot do openapi)', () => {
   });
 
   it('fixtures respeitam chaves, tipos e enums do contrato', () => {
-    expect(validate('MetricsSummaryResponse', summary)).toEqual([]);
-    expect(validate('ModelMetricsResponse', models)).toEqual([]);
-    expect(validate('CircuitBreakersResponse', breakers)).toEqual([]);
-    expect(validate('GuardEventsResponse', guardEvents)).toEqual([]);
+    expect(validate(ok(SUMMARY), summary, 'summary')).toEqual([]);
+    expect(validate(ok(MODELS), models, 'models')).toEqual([]);
+    expect(validate(ok(BREAKERS), breakers, 'breakers')).toEqual([]);
+    expect(validate(ok(EVENTS), guardEvents, 'events')).toEqual([]);
   });
 
   it('mock responde cada endpoint no formato do contrato', () => {
-    expect(validate('MetricsSummaryResponse', body('/api/v1/metrics/summary'))).toEqual([]);
-    for (const w of WINDOWS) expect(validate('ModelMetricsResponse', body(`/api/v1/metrics/models?window=${w}`))).toEqual([]);
-    expect(validate('ModelMetricsResponse', body('/api/v1/metrics/models'))).toEqual([]);
-    expect(validate('CircuitBreakersResponse', body('/api/v1/circuit-breakers'))).toEqual([]);
-    expect(validate('GuardEventsResponse', body('/api/v1/guard/events'))).toEqual([]);
+    expect(validate(ok(SUMMARY), body(SUMMARY), 'summary')).toEqual([]);
+    for (const w of WINDOWS) expect(validate(ok(MODELS), body(`${MODELS}?window=${w}`), 'models')).toEqual([]);
+    expect(validate(ok(MODELS), body(MODELS), 'models')).toEqual([]);
+    expect(validate(ok(BREAKERS), body(BREAKERS), 'breakers')).toEqual([]);
+    expect(validate(ok(EVENTS), body(EVENTS), 'events')).toEqual([]);
   });
 
   it('mock usa window default 24h e respeita o limite de eventos', () => {
@@ -53,7 +58,7 @@ describe('contrato HTTP (snapshot do openapi)', () => {
     ] as const) {
       const r = handle(path);
       expect(r.status, path).toBe(status);
-      expect(validate('ErrorResponse', r.body), path).toEqual([]);
+      expect(validate(responseSchema(MODELS, '400'), r.body, 'erro'), path).toEqual([]);
     }
   });
 
@@ -77,19 +82,20 @@ describe('contrato HTTP (snapshot do openapi)', () => {
     delete s.dailyCostUsd;
     s.circuitBreakerStates = { TIER_0_COMPLEX: 'BROKEN' };
     s.requestsByTier = { TIER_0_COMPLEX: 1.5 };
-    expect(validate('MetricsSummaryResponse', s)).toEqual([
-      'MetricsSummaryResponse.dailyCostUsd: campo obrigatorio ausente',
-      'MetricsSummaryResponse.totalRequests: esperado integer, veio string',
-      'MetricsSummaryResponse.circuitBreakerStates.TIER_0_COMPLEX: valor "BROKEN" fora do enum',
-      'MetricsSummaryResponse.requestsByTier.TIER_0_COMPLEX: esperado integer, veio number',
+    expect(validate(ok(SUMMARY), s, 'summary')).toEqual([
+      'summary.dailyCostUsd: campo obrigatorio ausente',
+      'summary.totalRequests: esperado integer, veio string',
+      'summary.circuitBreakerStates.TIER_0_COMPLEX: valor "BROKEN" fora do enum',
+      'summary.requestsByTier.TIER_0_COMPLEX: esperado integer, veio number',
     ]);
-    expect(validate('GuardEvent', { traceId: null, rule: 'r', createdAt: 'x', promptPreview: 'x'.repeat(81) })).toEqual([
-      'GuardEvent.traceId: nulo nao permitido',
-      'GuardEvent.promptPreview: maior que maxLength 80',
+    const event = { traceId: null, rule: 'r', createdAt: 'x', promptPreview: 'x'.repeat(81) };
+    expect(validate(ok(EVENTS), { events: [event] }, 'events')).toEqual([
+      'events.events[0].traceId: nulo nao permitido',
+      'events.events[0].promptPreview: maior que maxLength 80',
     ]);
-    expect(validate('ErrorResponse', { error: 'e', code: 'c', traceId: null })).toEqual([]);
-    expect(validate('GuardEventsResponse', { events: {} })).toEqual(['GuardEventsResponse.events: esperado array, veio object']);
-    expect(validate('GuardEventsResponse', [])).toEqual(['GuardEventsResponse: esperado object, veio array']);
+    expect(validate(responseSchema(MODELS, '400'), { error: 'e', code: 'c', traceId: null }, 'erro')).toEqual([]);
+    expect(validate(ok(EVENTS), { events: {} }, 'events')).toEqual(['events.events: esperado array, veio object']);
+    expect(validate(ok(EVENTS), [], 'events')).toEqual(['events: esperado object, veio array']);
     expect(spec.paths['/api/v1/chat/completions']).toBeDefined();
   });
 });

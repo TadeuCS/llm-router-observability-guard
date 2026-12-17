@@ -14,9 +14,14 @@ type Schema = {
   minLength?: number;
 };
 
+type Response = { $ref?: string; content?: Record<string, { schema: Schema }> };
+
 export const spec = parse(readFileSync('src/test/openapi.snapshot.yaml', 'utf8')) as {
-  paths: Record<string, Record<string, { parameters?: { name: string; schema: Schema & { minimum?: number; maximum?: number; default?: unknown } }[] }>>;
-  components: { schemas: Record<string, Schema> };
+  paths: Record<
+    string,
+    Record<string, { parameters?: { name: string; schema: Schema & { minimum?: number; maximum?: number; default?: unknown } }[]; responses?: Record<string, Response> }>
+  >;
+  components: { schemas: Record<string, Schema>; responses?: Record<string, Response> };
 };
 
 const kind = (v: unknown) => (Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v);
@@ -52,6 +57,15 @@ export function validate(schema: string | Schema, value: unknown, path = typeof 
     if (s.minLength !== undefined && value.length < s.minLength) errs.push(`${path}: menor que minLength ${s.minLength}`);
   }
   return errs;
+}
+
+/** Schema JSON da resposta `status` de `GET path`, resolvido pelo CAMINHO do contrato (nao pelo nome do schema). */
+export function responseSchema(path: string, status = '200'): Schema {
+  let r = spec.paths[path]?.get?.responses?.[status];
+  if (r?.$ref) r = spec.components.responses?.[r.$ref.replace('#/components/responses/', '')];
+  const schema = r?.content?.['application/json']?.schema;
+  if (!schema) throw new Error(`resposta ${status} de GET ${path} ausente no snapshot`);
+  return schema;
 }
 
 export const enumOf = (schema: string): string[] => spec.components.schemas[schema]!.enum as string[];

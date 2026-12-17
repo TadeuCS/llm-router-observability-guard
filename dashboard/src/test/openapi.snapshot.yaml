@@ -1,43 +1,97 @@
-# Snapshot do contrato HTTP (fonte: spec da Fase 4). Substituir por backend/openapi.yaml da 4a:
-#   cp ../backend/openapi.yaml src/test/openapi.snapshot.yaml   (ou: npm run contract:update)
 openapi: 3.0.3
-info: { title: LLM Router Observability Guard, version: 1.0.0 }
+info:
+  title: LLM Router Observability Guard API
+  version: 1.0.0
+  description: Roteador multi-tier de LLMs com fallback, guardrails e observabilidade. Contrato consumido pelo dashboard (4b).
+servers:
+  - url: http://localhost:8080
 paths:
   /api/v1/chat/completions:
     post:
-      operationId: createChatCompletion
+      summary: Executa um prompt roteando entre os tiers
+      parameters:
+        - {name: Idempotency-Key, in: header, required: false, schema: {type: string, maxLength: 128}}
+        - {name: X-Client-Id, in: header, required: false, schema: {type: string, maxLength: 64}}
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/ChatCompletionRequest" }
+            schema: {$ref: "#/components/schemas/ChatCompletionRequest"}
       responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ChatCompletionResponse" } } } }
+        "200":
+          description: Resposta do modelo
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ChatCompletionResponse"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "429":
+          description: Limite de requisições excedido (code RATE_LIMITED)
+          headers:
+            Retry-After: {schema: {type: integer}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        "500": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
   /api/v1/metrics/summary:
     get:
-      operationId: getMetricsSummary
+      summary: Resumo de métricas
       responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MetricsSummaryResponse" } } } }
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MetricsSummary"}
+        "500": {$ref: "#/components/responses/Error"}
   /api/v1/metrics/models:
     get:
-      operationId: getModelMetrics
+      summary: Métricas por modelo em uma janela
       parameters:
-        - { name: window, in: query, required: false, schema: { type: string, enum: ["1h", "24h", "7d"], default: "24h" } }
+        - {name: window, in: query, required: false, schema: {type: string, enum: ["1h", "24h", "7d"], default: "24h"}}
       responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ModelMetricsResponse" } } } }
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ModelMetricsResponse"}
+        "400": {$ref: "#/components/responses/Error"}
+        "500": {$ref: "#/components/responses/Error"}
   /api/v1/circuit-breakers:
     get:
-      operationId: getCircuitBreakers
+      summary: Estado dos circuit breakers por tier
       responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/CircuitBreakersResponse" } } } }
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CircuitBreakersResponse"}
+        "500": {$ref: "#/components/responses/Error"}
   /api/v1/guard/events:
     get:
-      operationId: getGuardEvents
+      summary: Últimos bloqueios de prompt injection
       parameters:
-        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
       responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/GuardEventsResponse" } } } }
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GuardEventsResponse"}
+        "400": {$ref: "#/components/responses/Error"}
+        "500": {$ref: "#/components/responses/Error"}
+  /actuator/health:
+    get:
+      summary: Health check (Spring Actuator)
+      responses:
+        "200": {description: UP}
 components:
+  responses:
+    Error:
+      description: Erro
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/ErrorResponse"}
   schemas:
     LlmTier:
       type: string
@@ -45,108 +99,111 @@ components:
     BreakerState:
       type: string
       enum: [CLOSED, OPEN, HALF_OPEN, DISABLED, FORCED_OPEN, METRICS_ONLY]
+    ErrorResponse:
+      type: object
+      required: [error, code, traceId]
+      properties:
+        error: {type: string}
+        code: {type: string}
+        traceId: {type: string, nullable: true}
     ChatCompletionRequest:
       type: object
       required: [prompt]
       properties:
-        prompt: { type: string, minLength: 1 }
-        taskType: { type: string, default: general }
-        preferredTier: { $ref: "#/components/schemas/LlmTier" }
-        maxBudgetUsd: { type: number }
+        prompt: {type: string, minLength: 1}
+        taskType:
+          type: string
+          default: general
+          description: "Valores conhecidos: general, classification, extraction, triage, code, summarization, reasoning, review"
+        preferredTier: {$ref: "#/components/schemas/LlmTier"}
+        maxBudgetUsd: {type: number}
     ChatCompletionResponse:
       type: object
       required: [traceId, provider, model, tierUsed, content, latencyMs, estimatedCostUsd, finopsSavingsUsd, fallbackTriggered, piiRedacted, cachedIdempotent, timestamp]
       properties:
-        traceId: { type: string }
-        provider: { type: string }
-        model: { type: string }
-        tierUsed: { $ref: "#/components/schemas/LlmTier" }
-        content: { type: string }
-        latencyMs: { type: number }
-        estimatedCostUsd: { type: number }
-        finopsSavingsUsd: { type: number }
-        fallbackTriggered: { type: boolean }
-        piiRedacted: { type: boolean }
-        cachedIdempotent: { type: boolean }
-        timestamp: { type: string, format: date-time }
-    MetricsSummaryResponse:
+        traceId: {type: string}
+        provider: {type: string}
+        model: {type: string}
+        tierUsed: {$ref: "#/components/schemas/LlmTier"}
+        content: {type: string}
+        latencyMs: {type: integer, format: int64}
+        estimatedCostUsd: {type: number}
+        finopsSavingsUsd: {type: number}
+        fallbackTriggered: {type: boolean}
+        piiRedacted: {type: boolean}
+        cachedIdempotent: {type: boolean}
+        timestamp: {type: string, format: date-time}
+    MetricsSummary:
       type: object
       required: [totalRequests, blockedPromptInjections, fallbackCount, totalEstimatedCostUsd, totalFinopsSavingsUsd, p95LatencyMs, dailyCostUsd, dailyCostThresholdUsd, p95LatencySlaMs, circuitBreakerStates, requestsByTier]
       properties:
-        totalRequests: { type: integer }
-        blockedPromptInjections: { type: integer }
-        fallbackCount: { type: integer }
-        totalEstimatedCostUsd: { type: number }
-        totalFinopsSavingsUsd: { type: number }
-        p95LatencyMs: { type: number }
-        dailyCostUsd: { type: number }
-        dailyCostThresholdUsd: { type: number }
-        p95LatencySlaMs: { type: number }
+        totalRequests: {type: integer}
+        blockedPromptInjections: {type: integer}
+        fallbackCount: {type: integer}
+        totalEstimatedCostUsd: {type: number}
+        totalFinopsSavingsUsd: {type: number}
+        p95LatencyMs: {type: number}
+        dailyCostUsd: {type: number}
+        dailyCostThresholdUsd: {type: number}
+        p95LatencySlaMs: {type: number}
         circuitBreakerStates:
           type: object
-          additionalProperties: { $ref: "#/components/schemas/BreakerState" }
+          additionalProperties: {$ref: "#/components/schemas/BreakerState"}
         requestsByTier:
           type: object
-          additionalProperties: { type: integer }
+          additionalProperties: {type: integer}
     ModelMetric:
       type: object
       required: [provider, model, tier, requests, errors, p50LatencyMs, p95LatencyMs, totalCostUsd, savingsUsd]
       properties:
-        provider: { type: string }
-        model: { type: string }
-        tier: { $ref: "#/components/schemas/LlmTier" }
-        requests: { type: integer }
-        errors: { type: integer }
-        p50LatencyMs: { type: number }
-        p95LatencyMs: { type: number }
-        totalCostUsd: { type: number }
-        savingsUsd: { type: number }
+        provider: {type: string}
+        model: {type: string}
+        tier: {$ref: "#/components/schemas/LlmTier"}
+        requests: {type: integer}
+        errors: {type: integer}
+        p50LatencyMs: {type: number}
+        p95LatencyMs: {type: number}
+        totalCostUsd: {type: number}
+        savingsUsd: {type: number}
     ModelMetricsResponse:
       type: object
       required: [window, models]
       properties:
-        window: { type: string }
+        window: {type: string}
         models:
           type: array
-          items: { $ref: "#/components/schemas/ModelMetric" }
-    CircuitBreaker:
+          items: {$ref: "#/components/schemas/ModelMetric"}
+    CircuitBreakerInfo:
       type: object
       required: [name, tier, state, failureRate, slowCallRate, bufferedCalls, failedCalls, notPermittedCalls]
       properties:
-        name: { type: string }
-        tier: { $ref: "#/components/schemas/LlmTier" }
-        state: { $ref: "#/components/schemas/BreakerState" }
-        failureRate: { type: number }
-        slowCallRate: { type: number }
-        bufferedCalls: { type: integer }
-        failedCalls: { type: integer }
-        notPermittedCalls: { type: integer }
+        name: {type: string, description: "tier0 a tier3"}
+        tier: {$ref: "#/components/schemas/LlmTier"}
+        state: {$ref: "#/components/schemas/BreakerState"}
+        failureRate: {type: number}
+        slowCallRate: {type: number}
+        bufferedCalls: {type: integer}
+        failedCalls: {type: integer}
+        notPermittedCalls: {type: integer}
     CircuitBreakersResponse:
       type: object
       required: [breakers]
       properties:
         breakers:
           type: array
-          items: { $ref: "#/components/schemas/CircuitBreaker" }
+          items: {$ref: "#/components/schemas/CircuitBreakerInfo"}
     GuardEvent:
       type: object
       required: [traceId, rule, createdAt, promptPreview]
       properties:
-        traceId: { type: string }
-        rule: { type: string }
-        createdAt: { type: string, format: date-time }
-        promptPreview: { type: string, maxLength: 80 }
+        traceId: {type: string}
+        rule: {type: string}
+        createdAt: {type: string, format: date-time}
+        promptPreview: {type: string, maxLength: 80}
     GuardEventsResponse:
       type: object
       required: [events]
       properties:
         events:
           type: array
-          items: { $ref: "#/components/schemas/GuardEvent" }
-    ErrorResponse:
-      type: object
-      required: [error, code, traceId]
-      properties:
-        error: { type: string }
-        code: { type: string }
-        traceId: { type: string, nullable: true }
+          items: {$ref: "#/components/schemas/GuardEvent"}
