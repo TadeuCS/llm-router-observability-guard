@@ -182,6 +182,19 @@ class PipelinesTest(unittest.TestCase):
         for r in runs:
             self.assertIn("--no-git", r)
 
+    def test_should_deploy_on_unprivileged_ports_with_failure_diagnostics(self):
+        """Porta 80/8090 do runner pode estar ocupada: 'Address already in use' ao subir o Traefik."""
+        job = yaml.safe_load((ROOT / ".github/workflows/ci-cd.yml").read_text())["jobs"]["deploy-localstack"]
+        up = next(st["run"] for st in job["steps"] if st.get("name") == "subir stack")
+        smoke = next(st["run"] for st in job["steps"] if st.get("name") == "smoke")
+        http = int(re.search(r"HTTP_PORT=(\d+)", up).group(1))
+        dash = int(re.search(r"TRAEFIK_DASHBOARD_PORT=(\d+)", up).group(1))
+        self.assertGreater(min(http, dash), 1024)
+        self.assertIn(f"127.0.0.1:{http}", smoke)
+        diag = "\n".join(st["run"] for st in job["steps"] if st.get("if") == "failure()")
+        self.assertIn("ss -ltnp", diag)
+        self.assertIn("docker network ls", diag)
+
     def test_should_have_expected_gitlab_stages(self):
         ci = yaml.safe_load((ROOT / ".gitlab-ci.yml").read_text())
         self.assertEqual(ci["stages"], ["build", "test", "sast", "package", "gitops"])

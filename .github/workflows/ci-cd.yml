@@ -129,9 +129,17 @@ jobs:
       - name: subir stack
         run: |
           cp .env.example .env
+          # Portas nao privilegiadas: 80/8090 podem estar ocupadas no runner.
+          sed -i -e 's/^HTTP_PORT=.*/HTTP_PORT=18080/' -e 's/^TRAEFIK_DASHBOARD_PORT=.*/TRAEFIK_DASHBOARD_PORT=18090/' .env
           docker compose up -d --build --wait --wait-timeout 300
       - name: smoke
-        run: bash scripts/smoke.sh http://127.0.0.1:80
+        run: bash scripts/smoke.sh http://127.0.0.1:18080
+      - name: diagnostico em caso de falha
+        if: failure()
+        run: |
+          ss -ltnp || true
+          docker network ls
+          docker ps -a
       - name: logs em caso de falha
         if: failure()
         run: docker compose logs --no-color --tail=200
