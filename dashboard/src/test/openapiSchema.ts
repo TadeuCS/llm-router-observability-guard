@@ -59,12 +59,12 @@ export function validate(schema: string | Schema, value: unknown, path = typeof 
   return errs;
 }
 
-/** Schema JSON da resposta `status` de `GET path`, resolvido pelo CAMINHO do contrato (nao pelo nome do schema). */
-export function responseSchema(path: string, status = '200'): Schema {
-  let r = spec.paths[path]?.get?.responses?.[status];
+/** Schema JSON da resposta `status` de `method path` (padrao GET), resolvido pelo CAMINHO do contrato (nao pelo nome do schema). */
+export function responseSchema(path: string, status = '200', method: 'get' | 'post' = 'get'): Schema {
+  let r = spec.paths[path]?.[method]?.responses?.[status];
   if (r?.$ref) r = spec.components.responses?.[r.$ref.replace('#/components/responses/', '')];
   const schema = r?.content?.['application/json']?.schema;
-  if (!schema) throw new Error(`resposta ${status} de GET ${path} ausente no snapshot`);
+  if (!schema) throw new Error(`resposta ${status} de ${method.toUpperCase()} ${path} ausente no snapshot`);
   return schema;
 }
 

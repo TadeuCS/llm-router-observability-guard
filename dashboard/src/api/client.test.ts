@@ -32,6 +32,12 @@ describe('cliente da API', () => {
     await expect(c.getSummary()).rejects.toBeInstanceOf(ApiError);
   });
 
+  it('converte 409 IDEMPOTENCY_KEY_REUSED em ApiError com code e mensagem', async () => {
+    const body = { error: 'Idempotency-Key reutilizada com outro payload', code: 'IDEMPOTENCY_KEY_REUSED', traceId: 'abc' };
+    const c = createClient('', (async () => json(body, 409)) as unknown as typeof fetch);
+    await expect(c.getSummary()).rejects.toMatchObject({ message: body.error, status: 409, code: 'IDEMPOTENCY_KEY_REUSED' });
+  });
+
   it('usa mensagem generica quando o erro nao e JSON', async () => {
     const c = createClient('', (async () => new Response('<html>', { status: 502 })) as unknown as typeof fetch);
     await expect(c.getBreakers()).rejects.toMatchObject({ message: 'Falha HTTP 502', status: 502 });

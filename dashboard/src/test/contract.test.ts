@@ -62,6 +62,13 @@ describe('contrato HTTP (snapshot do openapi)', () => {
     }
   });
 
+  it('erro 409 IDEMPOTENCY_KEY_REUSED do chat segue o ErrorResponse do contrato', () => {
+    const schema = responseSchema('/api/v1/chat/completions', '409', 'post');
+    const body = { error: 'Idempotency-Key reutilizada com outro payload', code: 'IDEMPOTENCY_KEY_REUSED', traceId: 'abc' };
+    expect(validate(schema, body, 'erro')).toEqual([]);
+    expect(validate(schema, { code: 'IDEMPOTENCY_KEY_REUSED' }, 'erro')).not.toEqual([]);
+  });
+
   it('mock devolve 400 ErrorResponse para URL invalida', () => {
     const r = handle('//');
     expect(r.status).toBe(400);

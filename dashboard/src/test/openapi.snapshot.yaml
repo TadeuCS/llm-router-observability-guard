@@ -10,7 +10,11 @@ paths:
     post:
       summary: Executa um prompt roteando entre os tiers
       parameters:
-        - {name: Idempotency-Key, in: header, required: false, schema: {type: string, maxLength: 128}}
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Escopo por cliente. Reutilizar a chave com outro payload (prompt, taskType, preferredTier, maxBudgetUsd) devolve 409 IDEMPOTENCY_KEY_REUSED.
+          schema: {type: string, maxLength: 128}
         - {name: X-Client-Id, in: header, required: false, schema: {type: string, maxLength: 64}}
       requestBody:
         required: true
@@ -25,6 +29,11 @@ paths:
               schema: {$ref: "#/components/schemas/ChatCompletionResponse"}
         "400": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
+        "409":
+          description: A mesma Idempotency-Key já foi usada com outro payload (code IDEMPOTENCY_KEY_REUSED)
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
         "429":
           description: Limite de requisições excedido (code RATE_LIMITED)
           headers:
@@ -37,6 +46,7 @@ paths:
   /api/v1/metrics/summary:
     get:
       summary: Resumo de métricas
+      description: Totais (totalRequests, custo, economia, requestsByTier) são acumulados desde sempre; p95LatencyMs considera só a janela configurada (llm.router.metrics-window, padrão 24h).
       responses:
         "200":
           description: OK
@@ -142,7 +152,7 @@ components:
         fallbackCount: {type: integer}
         totalEstimatedCostUsd: {type: number}
         totalFinopsSavingsUsd: {type: number}
-        p95LatencyMs: {type: number}
+        p95LatencyMs: {type: number, description: "p95 (nearest-rank) das requisições servidas na janela llm.router.metrics-window (padrão 24h), não do histórico inteiro; também é o valor comparado ao SLA."}
         dailyCostUsd: {type: number}
         dailyCostThresholdUsd: {type: number}
         p95LatencySlaMs: {type: number}
