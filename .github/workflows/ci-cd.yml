@@ -26,13 +26,61 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
-      - name: mvn verify
+      - name: mvn verify (testes + JaCoCo check >= 90%)
         working-directory: backend
         run: mvn -B -ntp verify
+      - name: resumo de testes e cobertura
+        if: always()
+        run: |
+          python3 scripts/ci/summary.py --name backend \
+            --surefire backend/target/surefire-reports \
+            --jacoco backend/target/site/jacoco/jacoco.csv >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
           name: jacoco
           path: backend/target/site/jacoco
+          if-no-files-found: ignore
+
+  dashboard:
+    name: Lint, testes e cobertura (dashboard)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci
+      - name: lint (zero warnings)
+        run: npm run lint
+      - name: typecheck e build
+        run: npm run build
+      - name: testes com cobertura (threshold 90%)
+        run: >
+          npx vitest run --coverage --coverage.reporter=json-summary --coverage.reporter=text
+          --reporter=default --reporter=json --outputFile.json=test-results.json
+      - name: resumo de testes e cobertura
+        if: always()
+        working-directory: .
+        run: |
+          python3 scripts/ci/summary.py --name dashboard \
+            --vitest dashboard/test-results.json \
+            --coverage-summary dashboard/coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: dashboard-coverage
+          path: |
+            dashboard/coverage
+            dashboard/test-results.json
           if-no-files-found: ignore
 
   infra:
@@ -71,7 +119,7 @@ jobs:
   deploy-localstack:
     name: Deploy emulado (compose + LocalStack)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [backend, infra, sast]
+    needs: [backend, dashboard, infra, sast]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:

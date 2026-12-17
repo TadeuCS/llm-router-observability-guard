@@ -1,5 +1,16 @@
 # LLM Router, Observability & Guardrails
 
+![backend tests](https://img.shields.io/badge/backend%20tests-130%20passing-brightgreen)
+![backend coverage](https://img.shields.io/badge/backend%20coverage-95.9%25-brightgreen)
+![dashboard tests](https://img.shields.io/badge/dashboard%20tests-72%20passing-brightgreen)
+![dashboard coverage](https://img.shields.io/badge/dashboard%20coverage-100%25-brightgreen)
+![Java](https://img.shields.io/badge/Java-21-blue)
+![Node](https://img.shields.io/badge/Node-22-blue)
+
+> Badges estáticos, atualizados manualmente a partir da última medição local em 2026-12-17 (base `204d876`):
+> `cd backend && mvn -B -ntp verify` (cobertura de linhas JaCoCo, `target/site/jacoco/jacoco.csv`) e
+> `cd dashboard && npx vitest run --coverage` (linhas). O gate de CI exige >= 90% nos dois.
+
 Gateway que roteia requisições de chat entre provedores de LLM por **tiers de custo/qualidade**,
 com fallback automático, guarda contra prompt injection, redação de PII, auditoria, métricas
 (p50/p95, custo, economia FinOps) e alertas (Discord/LangSmith).
@@ -73,7 +84,8 @@ Variáveis completas e comentadas em [`.env.example`](.env.example). A senha pad
 python3 -m pip install pyyaml
 python3 -m unittest discover -s scripts/test -p 'test_*.py'   # compose, Dockerfile, CI, manifestos
 bash scripts/test/test_smoke.sh                                # smoke contra servidor fake
-cd backend && mvn -B -ntp verify                                # testes Java + JaCoCo
+cd backend && mvn -B -ntp verify                                # testes Java + JaCoCo (check >= 90%)
+cd dashboard && npm run lint && npm run test:coverage           # lint, testes e cobertura (threshold 90%)
 ```
 
 Linters usados localmente via Docker: `hadolint/hadolint`, `koalaman/shellcheck`,
@@ -81,9 +93,10 @@ Linters usados localmente via Docker: `hadolint/hadolint`, `koalaman/shellcheck`
 
 ## CI/CD
 
-- **GitHub Actions** (`.github/workflows/ci-cd.yml`): build+testes, testes de infra, SAST
+- **GitHub Actions** (`.github/workflows/ci-cd.yml`): build+testes+JaCoCo (>= 90%), lint+testes+cobertura do dashboard (>= 90%), testes de infra, SAST
   (gitleaks, semgrep) e, na `main`, deploy **emulado** (compose + LocalStack + smoke). Actions
-  pinadas por SHA, `permissions: contents: read`, `persist-credentials: false`.
+  pinadas por SHA, `permissions: contents: read`, `persist-credentials: false`. Cada job de teste
+  publica testes e cobertura no Step Summary (`scripts/ci/summary.py`) e envia o relatório como artifact.
 - **GitLab CI** (`.gitlab-ci.yml`): build -> test -> sast (semgrep, gitleaks, SonarQube opcional) ->
   package (push da imagem) -> gitops (atualiza a tag em `deploy/deployment.yaml` no repo GitOps via
   `scripts/gitops-bump-tag.sh`, que falha se o container `backend` não for encontrado e sai com 0,

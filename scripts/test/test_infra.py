@@ -313,5 +313,68 @@ class GitopsBumpTagTest(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
 
 
+class CoverageCiTest(unittest.TestCase):
+    """Jobs de lint, testes e cobertura (gate de 90%) e badges estaticos do README."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = (ROOT / ".github/workflows/ci-cd.yml").read_text()
+        cls.ci = yaml.safe_load(cls.text)
+
+    def test_should_define_backend_and_dashboard_test_jobs_and_keep_sast(self):
+        for job in ("backend", "dashboard", "infra", "sast"):
+            self.assertIn(job, self.ci["jobs"])
+
+    def test_should_pin_every_action_by_full_sha(self):
+        for ref in re.findall(r"uses:\s*(\S+)", self.text):
+            self.assertRegex(ref, r"@[0-9a-f]{40}$", ref)
+
+    def test_should_use_minimal_permissions_and_no_persisted_credentials(self):
+        self.assertEqual(self.ci["permissions"], {"contents": "read"})
+        self.assertEqual(self.text.count("persist-credentials: false"), self.text.count("actions/checkout@"))
+
+    def test_should_cancel_in_progress_runs(self):
+        self.assertTrue(self.ci["concurrency"]["cancel-in-progress"])
+
+    def test_should_run_lint_with_zero_warnings_and_coverage_in_dashboard_job(self):
+        steps = " ".join(s.get("run", "") for s in self.ci["jobs"]["dashboard"]["steps"])
+        self.assertIn("npm run lint", steps)
+        self.assertIn("npm run build", steps)
+        self.assertIn("--coverage", steps)
+        self.assertIn("--max-warnings 0", (ROOT / "dashboard/package.json").read_text())
+
+    def test_should_publish_step_summary_and_upload_report_for_each_test_job(self):
+        for job in ("backend", "dashboard"):
+            steps = self.ci["jobs"][job]["steps"]
+            self.assertTrue(any("GITHUB_STEP_SUMMARY" in s.get("run", "") for s in steps), job)
+            uploads = [s for s in steps if "upload-artifact" in s.get("uses", "")]
+            self.assertTrue(uploads and all(s.get("if") == "always()" for s in uploads), job)
+
+    def test_should_enforce_90_percent_in_jacoco_and_vitest(self):
+        pom = (ROOT / "backend/pom.xml").read_text()
+        self.assertIn("<goal>check</goal>", pom)
+        self.assertEqual(pom.count("<minimum>0.90</minimum>"), 2)
+        vite = (ROOT / "dashboard/vite.config.ts").read_text()
+        for metric in ("lines", "statements", "functions", "branches"):
+            self.assertIn(f"{metric}: 90", vite)
+
+    def test_should_show_static_badges_matching_the_measurement(self):
+        readme = (ROOT / "README.md").read_text()
+        for badge in ("backend%20tests-130%20passing", "backend%20coverage-95.9%25",
+                      "dashboard%20tests-72%20passing", "dashboard%20coverage-100%25"):
+            self.assertIn(f"img.shields.io/badge/{badge}-brightgreen", readme)
+        self.assertIn("atualizados manualmente", readme)
+
+    def test_should_summarize_vitest_results_as_markdown_table(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tests, cov = pathlib.Path(tmp, "t.json"), pathlib.Path(tmp, "c.json")
+            tests.write_text(json.dumps({"numTotalTests": 10, "numFailedTests": 1}))
+            cov.write_text(json.dumps({"total": {"lines": {"pct": 91.5}, "statements": {"pct": 92}, "branches": {"pct": 80}}}))
+            out = subprocess.run(["python3", str(ROOT / "scripts/ci/summary.py"), "--name", "x",
+                                  "--vitest", str(tests), "--coverage-summary", str(cov)],
+                                 check=True, capture_output=True, text=True).stdout
+        self.assertIn("| x | 10 | 9 | 1 | 91.50% | 92.00% | 80.00% |", out)
+
+
 if __name__ == "__main__":
     unittest.main()
