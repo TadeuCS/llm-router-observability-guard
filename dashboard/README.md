@@ -3,7 +3,7 @@
 SPA em React 18 + TypeScript estrito + Vite que consome **somente** o contrato HTTP do roteador
 (`backend/openapi.yaml`, parte 4a). Quatro telas:
 
-1. **Visão geral**: requisições, custo diário contra o limite, economia FinOps, p95 contra o SLA, injections bloqueadas e requisições por tier com estado do breaker.
+1. **Visão geral**: requisições, custo diário contra o limite, economia FinOps, p95 contra o SLA (o p95 considera só a janela configurada no backend, padrão 24h, não o histórico inteiro; os totais são acumulados), injections bloqueadas e requisições por tier com estado do breaker.
 2. **Latência por modelo**: p50/p95, requisições, erros, custo e economia, com seletor de janela (1h, 24h, 7d). Gráfico em SVG próprio (sem biblioteca) e tabela equivalente.
 3. **Circuit breakers**: um cartão por tier, com badge de estado e destaque para `OPEN` e `FORCED_OPEN`. `failureRate = -1` (sem amostras) aparece como `n/d`.
 4. **Guard**: últimos 20 eventos de prompt injection (regra, prévia sanitizada, trace).
@@ -65,7 +65,7 @@ com `role="progressbar"`. Estados não dependem só de cor (o badge traz o texto
 
 ## Limitações e backlog
 
-- O mock usa dados fixos; o comportamento real do backend (p50/p95, janelas) só será validado na integração com a 4a.
+- O mock usa dados fixos; o comportamento real do backend (p50/p95, janelas; o p95 do resumo é da janela de 24h) só será validado na integração com a 4a.
 - Sem autenticação (o contrato não define). Não exponha o dashboard publicamente sem proxy autenticado.
 - Nenhum teste e2e roda contra o backend real; `check:mobile` usa o mock.
 - Opção Flutter fora do escopo (backlog).

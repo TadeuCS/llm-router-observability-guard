@@ -13,6 +13,11 @@ describe('Visao geral', () => {
     expect(screen.getByText('1,84 s')).toBeInTheDocument();
   });
 
+  it('explica que o p95 considera a janela de 24h', async () => {
+    render(<Overview client={fakeClient()} pollMs={0} />);
+    expect(await screen.findByText(/janela de 24h/i)).toBeInTheDocument();
+  });
+
   it('mostra custo diario contra o threshold em uma barra de progresso acessivel', async () => {
     render(<Overview client={fakeClient()} pollMs={0} />);
     const bar = await screen.findByRole('progressbar', { name: /custo diário/i });

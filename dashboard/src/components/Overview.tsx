@@ -60,6 +60,7 @@ export function Overview({ client, pollMs }: Props) {
                   <p className="kpi-sub">
                     SLA {formatMs(d.p95LatencySlaMs)} · <span className="flag">{slaOver ? 'Acima do SLA' : 'Dentro do SLA'}</span>
                   </p>
+                  <p className="kpi-sub">Considera só a janela de 24h, não o histórico inteiro.</p>
                 </article>
                 <article className="kpi">
                   <h3>Injections bloqueadas</h3>
