@@ -3,6 +3,8 @@ package com.tadeu.llmrouter.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.tadeu.llmrouter.TestFixtures;
+import com.tadeu.llmrouter.exception.IdempotencyKeyReusedException;
+import com.tadeu.llmrouter.model.ChatCompletionRequest;
 import com.tadeu.llmrouter.model.ChatCompletionResponse;
 import com.tadeu.llmrouter.model.LlmTier;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -18,6 +20,7 @@ import java.time.Instant;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -43,12 +46,12 @@ class IdempotencyCacheTest {
     @DisplayName("grava com TTL configurado e lê de volta a mesma resposta")
     void storesWithTtlAndReadsBack() {
         ChatCompletionResponse r = response();
-        cache.store("k1", r);
+        cache.store("k1", "fp", r);
         ArgumentCaptor<String> json = ArgumentCaptor.forClass(String.class);
         verify(ops).set(anyString(), json.capture(), org.mockito.ArgumentMatchers.eq(Duration.ofSeconds(3600)));
         when(ops.get("k1")).thenReturn(json.getValue());
 
-        Optional<ChatCompletionResponse> found = cache.find("k1");
+        Optional<ChatCompletionResponse> found = cache.find("k1", "fp");
 
         assertThat(found).contains(r);
     }
@@ -56,7 +59,7 @@ class IdempotencyCacheTest {
     @Test
     @DisplayName("miss retorna vazio")
     void missReturnsEmpty() {
-        assertThat(cache.find("nada")).isEmpty();
+        assertThat(cache.find("nada", "fp")).isEmpty();
     }
 
     @Test
@@ -64,7 +67,7 @@ class IdempotencyCacheTest {
     void corruptEntryIsMiss() {
         when(ops.get("k")).thenReturn("{nao-json");
 
-        assertThat(cache.find("k")).isEmpty();
+        assertThat(cache.find("k", "fp")).isEmpty();
     }
 
     @Test
@@ -73,21 +76,55 @@ class IdempotencyCacheTest {
         when(ops.get(anyString())).thenThrow(new RuntimeException("redis down"));
         org.mockito.Mockito.doThrow(new RuntimeException("redis down")).when(ops).set(anyString(), anyString(), any(Duration.class));
 
-        assertThat(cache.find("k")).isEmpty();
-        cache.store("k", response());
+        assertThat(cache.find("k", "fp")).isEmpty();
+        cache.store("k", "fp", response());
 
         assertThat(meters.counter("llm.cache.failopen").count()).isEqualTo(2.0);
     }
 
     @Test
-    @DisplayName("chave é hash e depende do cliente; Idempotency-Key tem precedência sobre prompt")
+    @DisplayName("chave é hash e depende do cliente; Idempotency-Key tem precedência sobre o payload")
     void keyIsHashedAndScopedPerClient() {
-        String a = IdempotencyCache.keyFor("c1", null, "meu segredo", "general");
+        String fp = IdempotencyCache.fingerprint(new ChatCompletionRequest("meu segredo", "general", null, null));
+        String a = IdempotencyCache.keyFor("c1", null, fp);
         assertThat(a).startsWith("idem:").doesNotContain("segredo");
-        assertThat(a).isEqualTo(IdempotencyCache.keyFor("c1", null, "meu segredo", "general"));
-        assertThat(a).isNotEqualTo(IdempotencyCache.keyFor("c2", null, "meu segredo", "general"));
-        assertThat(a).isNotEqualTo(IdempotencyCache.keyFor("c1", null, "meu segredo", "code"));
-        assertThat(IdempotencyCache.keyFor("c1", "abc", "p1", "general")).isEqualTo(IdempotencyCache.keyFor("c1", "abc", "p2", "code"));
+        assertThat(a).isEqualTo(IdempotencyCache.keyFor("c1", null, fp));
+        assertThat(a).isNotEqualTo(IdempotencyCache.keyFor("c2", null, fp));
+        assertThat(IdempotencyCache.keyFor("c1", "abc", "fp1")).isEqualTo(IdempotencyCache.keyFor("c1", "abc", "fp2"));
+        assertThat(IdempotencyCache.keyFor("c1", "abc", "fp1")).isNotEqualTo(IdempotencyCache.keyFor("c2", "abc", "fp1"));
+    }
+
+    @Test
+    @DisplayName("fingerprint muda com prompt, taskType, preferredTier e orçamento")
+    void fingerprintCoversWholePayload() {
+        var base = new ChatCompletionRequest("p", "general", null, null);
+        String fp = IdempotencyCache.fingerprint(base);
+
+        assertThat(fp).isEqualTo(IdempotencyCache.fingerprint(new ChatCompletionRequest("p", "general", null, null)));
+        assertThat(fp).isNotEqualTo(IdempotencyCache.fingerprint(new ChatCompletionRequest("q", "general", null, null)));
+        assertThat(fp).isNotEqualTo(IdempotencyCache.fingerprint(new ChatCompletionRequest("p", "code", null, null)));
+        assertThat(fp).isNotEqualTo(IdempotencyCache.fingerprint(new ChatCompletionRequest("p", "general", LlmTier.TIER_3_LOCAL, null)));
+        assertThat(fp).isNotEqualTo(IdempotencyCache.fingerprint(new ChatCompletionRequest("p", "general", null, 0.5)));
+    }
+
+    @Test
+    @DisplayName("mesma chave com payload diferente lança IdempotencyKeyReusedException e nunca devolve a primeira resposta")
+    void sameKeyDifferentPayloadIsRejected() {
+        cache.store("k1", "fp-a", response());
+        ArgumentCaptor<String> json = ArgumentCaptor.forClass(String.class);
+        verify(ops).set(anyString(), json.capture(), any(Duration.class));
+        when(ops.get("k1")).thenReturn(json.getValue());
+
+        assertThat(cache.find("k1", "fp-a")).isPresent();
+        assertThatThrownBy(() -> cache.find("k1", "fp-b")).isInstanceOf(IdempotencyKeyReusedException.class);
+    }
+
+    @Test
+    @DisplayName("entrada em formato antigo (sem fingerprint) é descartada como miss")
+    void legacyEntryIsMiss() throws Exception {
+        when(ops.get("k")).thenReturn(new ObjectMapper().registerModule(new JavaTimeModule()).writeValueAsString(response()));
+
+        assertThat(cache.find("k", "fp")).isEmpty();
     }
 
     private static ChatCompletionResponse response() {

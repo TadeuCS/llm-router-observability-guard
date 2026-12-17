@@ -56,7 +56,7 @@ class RouterMalformedProviderTest {
         RateLimiter limiter = mock(RateLimiter.class);
         when(limiter.check(anyString())).thenReturn(new RateLimiter.Decision(true, 0));
         IdempotencyCache cache = mock(IdempotencyCache.class);
-        when(cache.find(anyString())).thenReturn(Optional.empty());
+        when(cache.find(anyString(), anyString())).thenReturn(Optional.empty());
         AuditService audit = mock(AuditService.class);
         TierInvoker invoker = new TierInvoker(clients, CircuitBreakerRegistry.ofDefaults(), RetryRegistry.of(
                 RetryConfig.custom().maxAttempts(3).waitDuration(Duration.ofMillis(1)).build()));

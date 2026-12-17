@@ -51,7 +51,7 @@ class RouterServiceTest {
     void setUp() {
         var props = TestFixtures.properties();
         when(limiter.check(anyString())).thenReturn(new RateLimiter.Decision(true, 0));
-        when(cache.find(anyString())).thenReturn(Optional.empty());
+        when(cache.find(anyString(), anyString())).thenReturn(Optional.empty());
         for (LlmTier t : LlmTier.values()) {
             when(invoker.hasEnabled(t)).thenReturn(true);
             when(invoker.enabledModels(t)).thenReturn(List.of(t == TIER_0_COMPLEX ? "claude-test" : "free-model"));
@@ -79,7 +79,7 @@ class RouterServiceTest {
         verify(audit).record(log.capture());
         assertThat(log.getValue().getTierUsed()).isEqualTo(TIER_1_FAST_FREE);
         assertThat(log.getValue().getErrorClass()).isNull();
-        verify(cache).store(anyString(), eq(r));
+        verify(cache).store(anyString(), anyString(), eq(r));
         verify(notifier).sendLangSmithTrace(anyString(), eq(TIER_1_FAST_FREE), eq("groq"), eq("llama"), org.mockito.ArgumentMatchers.anyLong(),
                 org.mockito.ArgumentMatchers.anyDouble(), eq(false));
     }
@@ -209,14 +209,14 @@ class RouterServiceTest {
 
         assertThatThrownBy(() -> router.complete(req("oi", null, null, null), "c1", null))
                 .isInstanceOfSatisfying(RateLimitedException.class, e -> assertThat(e.retryAfterSeconds()).isEqualTo(17));
-        verify(cache, never()).find(anyString());
+        verify(cache, never()).find(anyString(), anyString());
     }
 
     @Test
     @DisplayName("resposta repetida vem do cache com cachedIdempotent=true e custo zero, sem chamar provedores")
     void cachedResponse() {
         var stored = new ChatCompletionResponse("t0", "anthropic", "claude", TIER_0_COMPLEX, "ola", 50, 0.9, 0.0, false, false, false, clock.instant());
-        when(cache.find(anyString())).thenReturn(Optional.of(stored));
+        when(cache.find(anyString(), anyString())).thenReturn(Optional.of(stored));
 
         ChatCompletionResponse r = router.complete(req("oi", null, null, null), "c1", "key-1");
 
@@ -226,6 +226,16 @@ class RouterServiceTest {
         assertThat(r.content()).isEqualTo("ola");
         verify(invoker, never()).invoke(any(), anyString());
         verify(audit, never()).record(any());
+    }
+
+    @Test
+    @DisplayName("mesma Idempotency-Key com payload diferente propaga 409 e não chama provedores")
+    void reusedKeyWithDifferentPayloadIsRejected() {
+        when(cache.find(anyString(), anyString())).thenThrow(new com.tadeu.llmrouter.exception.IdempotencyKeyReusedException());
+
+        assertThatThrownBy(() -> router.complete(req("outro prompt", null, null, null), "c1", "key-1"))
+                .isInstanceOf(com.tadeu.llmrouter.exception.IdempotencyKeyReusedException.class);
+        verify(invoker, never()).invoke(any(), anyString());
     }
 
     @Test

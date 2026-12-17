@@ -68,13 +68,14 @@ public class RouterService {
         }
         checkInjection(traceId, req);
 
-        String cacheKey = IdempotencyCache.keyFor(clientId, idempotencyKey, prompt, req.taskType());
-        Optional<ChatCompletionResponse> hit = cache.find(cacheKey);
+        String fingerprint = IdempotencyCache.fingerprint(req);
+        String cacheKey = IdempotencyCache.keyFor(clientId, idempotencyKey, fingerprint);
+        Optional<ChatCompletionResponse> hit = cache.find(cacheKey, fingerprint);
         if (hit.isPresent()) {
             return hit.get().asCached();
         }
         ChatCompletionResponse response = route(traceId, req);
-        cache.store(cacheKey, response);
+        cache.store(cacheKey, fingerprint, response);
         return response;
     }
 

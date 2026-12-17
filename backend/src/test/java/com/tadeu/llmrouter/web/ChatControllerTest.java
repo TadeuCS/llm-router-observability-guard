@@ -140,12 +140,24 @@ class ChatControllerTest {
     }
 
     @Test
-    @DisplayName("502 ALL_PROVIDERS_FAILED")
+    @DisplayName("502 ALL_PROVIDERS_FAILED, conforme o contrato")
     void allProvidersFailed() throws Exception {
         when(router.complete(any(), any(), any())).thenThrow(new AllProvidersFailedException());
 
-        mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("{\"prompt\":\"oi\"}"))
-                .andExpect(status().isBadGateway()).andExpect(jsonPath("$.code").value("ALL_PROVIDERS_FAILED"));
+        MvcResult r = mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content("{\"prompt\":\"oi\"}"))
+                .andExpect(status().isBadGateway()).andExpect(jsonPath("$.code").value("ALL_PROVIDERS_FAILED")).andReturn();
+        OpenApiContract.assertResponse("/api/v1/chat/completions", "post", 502, r.getResponse().getContentAsString());
+    }
+
+    @Test
+    @DisplayName("409 IDEMPOTENCY_KEY_REUSED quando a mesma Idempotency-Key chega com outro payload")
+    void idempotencyKeyReused() throws Exception {
+        when(router.complete(any(), any(), any())).thenThrow(new com.tadeu.llmrouter.exception.IdempotencyKeyReusedException());
+
+        MvcResult r = mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).header("Idempotency-Key", "k-1")
+                        .content("{\"prompt\":\"outro\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED")).andReturn();
+        OpenApiContract.assertResponse("/api/v1/chat/completions", "post", 409, r.getResponse().getContentAsString());
     }
 
     @Test
