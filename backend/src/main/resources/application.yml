@@ -29,6 +29,15 @@ management:
   endpoint:
     health:
       show-details: always
+      probes:
+        enabled: true
+      group:
+        # liveness: so o estado do processo (nunca depende de banco/Redis, senao o orquestrador reinicia a toa)
+        liveness:
+          include: livenessState
+        # readiness: banco sim; Redis NAO, pois rate limit e cache de idempotencia sao fail-open
+        readiness:
+          include: readinessState,db
 
 llm:
   router:
