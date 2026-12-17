@@ -46,15 +46,31 @@ flowchart TD
   backoff exponencial com jitter; os clientes de um tier (Anthropic → Gemini; modelos do OpenRouter na ordem configurada)
   formam o fallback interno; o tier inteiro fica atrás de um circuit breaker (`tier0`..`tier3`). Falha de um cliente que
   é coberta por outro do mesmo tier não é auditada como erro.
-- **Rate limit**: janela deslizante em ZSET do Redis por `X-Client-Id` (ou IP). **Fail-open**: se o Redis cair, a requisição passa,
+  - **200 malformado** (HTML, JSON ilegível, corpo vazio, campo esperado ausente) vira `ProviderException` **não retentável**:
+    o corpo é determinístico, repetir não ajuda; o roteador passa ao próximo cliente/tier e audita a falha. O corpo nunca entra na mensagem.
+  - **429 não é retentado** no mesmo modelo: passa direto ao próximo modelo/tier. Pior caso de chamadas por tier: 429 em tudo = 1 chamada
+    por modelo (5 no Tier 2); 5xx/timeout em tudo = 3 tentativas por modelo (15 no Tier 2), cada uma limitada por `read-timeout-ms` + backoff.
+  - **4xx não retentável (400/401/404)** é `ProviderClientErrorException` e é ignorado pelos breakers (`ignoreExceptions` no YAML):
+    é configuração/requisição ruim, não saúde do provedor. 429 e 5xx continuam contando.
+- **Identidade do cliente**: `X-Client-Id` (se enviado) ou o IP real. Atrás do Traefik o IP vem de `X-Forwarded-For`, aceito **só** quando
+  o peer direto está em `llm.router.trusted-proxies` (IPs/CIDRs; padrão: loopback e faixas privadas, ou `LLM_ROUTER_TRUSTED_PROXIES`;
+  lista vazia = nunca confia no cabeçalho). A cadeia é lida da direita para a esquerda pulando proxies confiáveis, então entradas forjadas à
+  esquerda não vencem. **`X-Client-Id` continua falsificável** (só identifica clientes bem-comportados) e, **atrás de um proxy não
+  confiável** (ou com lista de confiança larga demais), `X-Forwarded-For` também é: nesses casos aplique o limite real no proxy.
+- **Rate limit**: janela deslizante em ZSET do Redis por cliente (ver acima). **Fail-open**: se o Redis cair, a requisição passa,
   com log e métrica `llm.ratelimit.failopen` (disponibilidade do roteador vale mais que throttling estrito). O check-then-add não é
   atômico: rajadas concorrentes podem exceder o limite em poucas requisições (aceitável para proteção contra abuso).
-  `X-Client-Id` é informado pelo cliente (falsificável); em produção, aplique o limite real no proxy.
 - O rate limit roda **antes** do guard: prompts bloqueados também consomem cota.
-- **Idempotência**: chave = hash de cliente + (`Idempotency-Key` ou prompt + taskType), TTL `idempotency-ttl-seconds`. Também fail-open
-  (`llm.cache.failopen`). Respostas repetidas não geram nova linha de auditoria.
+- **Idempotência**: escopo por cliente; chave = hash de cliente + (`Idempotency-Key` ou impressão digital do payload), TTL `idempotency-ttl-seconds`.
+  A entrada guarda a impressão digital do payload (prompt, taskType, preferredTier, maxBudgetUsd). A **mesma `Idempotency-Key` com outro payload
+  devolve `409 IDEMPOTENCY_KEY_REUSED`** (decisão: mais seguro que tratar como miss, que executaria o pedido duas vezes sob a mesma chave, e que
+  repetir a primeira resposta, que vazaria conteúdo entre pedidos diferentes). Entradas em formato antigo são descartadas como miss. Também
+  fail-open (`llm.cache.failopen`). Respostas repetidas não geram nova linha de auditoria.
 - **Percentis**: nearest-rank (posto = ceil(p·n)), calculados no banco buscando só a linha do posto (página de tamanho 1);
-  nada é carregado em memória. O `p95LatencyMs` do resumo considera todo o histórico de respostas servidas.
+  nada é carregado em memória. O `p95LatencyMs` do resumo (e a verificação de SLA do `SlaMonitor`) considera só a janela
+  `llm.router.metrics-window` (padrão `24h`, ou `LLM_ROUTER_METRICS_WINDOW`), filtrando por `created_at >= :since` com `idx_audit_created_at`;
+  os totais do resumo (`totalRequests`, custo, economia, `requestsByTier`) continuam acumulados desde sempre (agregações sem ordenação).
+  Não há índice composto novo: a ordenação por latência é limitada pela janela e H2 (testes) não suporta índice parcial.
 - **Auditoria** (`llm_audit_logs`): uma linha por resposta servida, bloqueio de injection, tentativa de tier que falhou ou falha terminal.
   `totalRequests` conta tudo menos as tentativas de tier que falharam.
 - **FinOps**: `finopsSavingsUsd` = custo que o Tier 0 de referência teria tido (tokens reais ou estimados em 4 chars/token) menos o custo real.
@@ -62,7 +78,15 @@ flowchart TD
 - **Alertas** (Discord) assíncronos, deduplicados por chave dentro de `llm.router.alerts.dedupe-seconds`, nunca derrubam a requisição
   (`llm.notification.failures`). Gatilhos: injection bloqueada, circuit breaker abrindo, custo diário > threshold e p95 > SLA
   (verificados a cada `check-interval-seconds` por `SlaMonitor`). A URL do webhook nunca é logada.
-- **Schema**: Flyway (`V1__init.sql`) + `ddl-auto: validate`. Bancos que já tinham a tabela criada por `ddl-auto: update` precisam ser recriados ou baselinados.
+- **Schema**: Flyway (`V1__init.sql`, `V2__adopt_legacy_schema.sql`) + `ddl-auto: validate`. Bancos legados criados por `ddl-auto: update`
+  (sem `flyway_schema_history`) são adotados por `baseline-on-migrate: true` com `baseline-version: 1`: a V1 é considerada aplicada e a V2
+  (idempotente) acrescenta colunas, libera NULL em tier/provedor/modelo e garante os índices. Com `baseline-version: 0` a V1 rodaria e falharia
+  com "table already exists". **Risco**: `baseline-on-migrate` baselina qualquer schema não vazio sem histórico; se o banco não for deste
+  app, o `ddl-auto: validate` falha na subida (fail-fast) em vez de corromper dados. Faça backup antes de adotar um banco legado.
+- **Health probes**: `/actuator/health/liveness` (só `livenessState`) e `/actuator/health/readiness` (`readinessState` + `db`; **sem Redis**,
+  pois rate limit e cache são fail-open: com o Redis fora o serviço continua apto a receber tráfego). `/actuator/health` agregado cai (503)
+  com o Redis DOWN e **não** deve ser usado como probe. **Requisito para o compose/Traefik e para o Deployment (4c)**: healthcheck/readinessProbe em
+  `/actuator/health/readiness` e livenessProbe em `/actuator/health/liveness`.
 - **Segurança**: logs sem prompt completo nem chaves (exceções logam só a classe); erros 500 sem detalhes; URLs de provedores só vêm da configuração.
 
 ## Rodando os testes
@@ -81,4 +105,4 @@ O relatório de cobertura JaCoCo fica em `target/site/jacoco`.
 ## Configuração
 
 Veja `src/main/resources/application.yml` (chaves via variáveis de ambiente: `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`,
-`OPENROUTER_API_KEY`, `LLM_LOCAL_ENABLED`, `LLM_LOCAL_BASE_URL`, `LANGSMITH_API_KEY`, `DISCORD_WEBHOOK_URL`). Nenhum segredo fica no código.
+`OPENROUTER_API_KEY`, `LLM_ROUTER_TRUSTED_PROXIES`, `LLM_ROUTER_METRICS_WINDOW`, `LLM_LOCAL_ENABLED`, `LLM_LOCAL_BASE_URL`, `LANGSMITH_API_KEY`, `DISCORD_WEBHOOK_URL`). Nenhum segredo fica no código.
