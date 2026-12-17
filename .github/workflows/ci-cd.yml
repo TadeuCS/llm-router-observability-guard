@@ -129,7 +129,7 @@ jobs:
       - name: subir stack
         run: |
           cp .env.example .env
-          # Portas nao privilegiadas: 80/8090 podem estar ocupadas no runner.
+          # Precaucao: portas nao privilegiadas no CI.
           sed -i -e 's/^HTTP_PORT=.*/HTTP_PORT=18080/' -e 's/^TRAEFIK_DASHBOARD_PORT=.*/TRAEFIK_DASHBOARD_PORT=18090/' .env
           docker compose up -d --build --wait --wait-timeout 300
       - name: smoke
@@ -140,6 +140,10 @@ jobs:
           ss -ltnp || true
           docker network ls
           docker ps -a
+          docker network inspect llm-router-observability-guard_llm-router-net
+          for c in $(docker ps -aq); do
+            docker inspect --format '{{.Name}} {{.State.Status}} {{json .NetworkSettings.Networks}}' "$c"
+          done
       - name: logs em caso de falha
         if: failure()
         run: docker compose logs --no-color --tail=200

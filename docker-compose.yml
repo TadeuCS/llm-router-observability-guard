@@ -198,3 +198,5 @@ networks:
     ipam:
       config:
         - subnet: 172.28.0.0/24
+          # IPs dinamicos fora de .2 (IP fixo do Traefik): evita corrida de IPAM.
+          ip_range: 172.28.0.128/25

@@ -182,8 +182,17 @@ class PipelinesTest(unittest.TestCase):
         for r in runs:
             self.assertIn("--no-git", r)
 
+    def test_should_keep_traefik_fixed_ip_outside_dynamic_ip_range(self):
+        """Sem ip_range, IPs dinamicos comecam em .2 e podem colidir com o IP fixo do Traefik."""
+        import ipaddress
+        cfg = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["networks"]["llm-router-net"]["ipam"]["config"][0]
+        self.assertIn("ip_range", cfg)
+        rng = ipaddress.ip_network(cfg["ip_range"])
+        self.assertTrue(rng.subnet_of(ipaddress.ip_network(cfg["subnet"])))
+        self.assertNotIn(ipaddress.ip_address("172.28.0.2"), rng)
+
     def test_should_deploy_on_unprivileged_ports_with_failure_diagnostics(self):
-        """Porta 80/8090 do runner pode estar ocupada: 'Address already in use' ao subir o Traefik."""
+        """Precaucao: portas nao privilegiadas no CI, com diagnostico de rede/portas em caso de falha."""
         job = yaml.safe_load((ROOT / ".github/workflows/ci-cd.yml").read_text())["jobs"]["deploy-localstack"]
         up = next(st["run"] for st in job["steps"] if st.get("name") == "subir stack")
         smoke = next(st["run"] for st in job["steps"] if st.get("name") == "smoke")
@@ -194,6 +203,8 @@ class PipelinesTest(unittest.TestCase):
         diag = "\n".join(st["run"] for st in job["steps"] if st.get("if") == "failure()")
         self.assertIn("ss -ltnp", diag)
         self.assertIn("docker network ls", diag)
+        self.assertIn("docker network inspect", diag)
+        self.assertNotIn("Config.Env", diag)
 
     def test_should_have_expected_gitlab_stages(self):
         ci = yaml.safe_load((ROOT / ".gitlab-ci.yml").read_text())
