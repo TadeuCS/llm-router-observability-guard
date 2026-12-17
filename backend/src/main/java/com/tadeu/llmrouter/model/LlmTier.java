@@ -15,4 +15,9 @@ public enum LlmTier {
     public String getDescription() {
         return description;
     }
+
+    /** Name of the Resilience4j circuit breaker for this tier (tier0..tier3). */
+    public String breakerName() {
+        return "tier" + ordinal();
+    }
 }
