@@ -7,7 +7,7 @@ com fallback automático, guarda contra prompt injection, redação de PII, audi
 - `backend/` — roteador (Java 21, Spring Boot 3). Contrato HTTP em `backend/openapi.yaml`.
 - `dashboard/` — painel React (Vite). Sobe sob o profile `ui`.
 - `docker-compose.yml`, `.gitlab-ci.yml`, `.github/workflows/`, `deploy/` — infraestrutura e entrega.
-- `docs/adr/` — decisões de arquitetura. `scripts/` — smoke test e testes de infra.
+- `docs/adr/` — decisões de arquitetura. `docs/INTEGRATION.md` — requisitos de integração com o backend. `scripts/` — smoke test, `gitops-bump-tag.sh` e testes de infra.
 
 ## Arquitetura
 
@@ -85,16 +85,24 @@ Linters usados localmente via Docker: `hadolint/hadolint`, `koalaman/shellcheck`
   (gitleaks, semgrep) e, na `main`, deploy **emulado** (compose + LocalStack + smoke). Actions
   pinadas por SHA, `permissions: contents: read`, `persist-credentials: false`.
 - **GitLab CI** (`.gitlab-ci.yml`): build -> test -> sast (semgrep, gitleaks, SonarQube opcional) ->
-  package (push da imagem) -> gitops (atualiza a tag em `deploy/deployment.yaml` no repo GitOps).
+  package (push da imagem) -> gitops (atualiza a tag em `deploy/deployment.yaml` no repo GitOps via
+  `scripts/gitops-bump-tag.sh`, que falha se o container `backend` não for encontrado e sai com 0,
+  sem commit, se a tag já estiver atualizada). Sem regex de `coverage` no GitLab: o `jacoco:report`
+  não imprime o total no log; a cobertura fica no artefato `target/site/jacoco` e no SonarQube.
 - **ArgoCD**: `deploy/argocd/application.yaml` sincroniza `deploy/` (Deployment, Service, HPA, PDB)
   no cluster (Rancher/OCI). Ver [ADR-0005](docs/adr/0005-deploy-gitops.md). Os manifestos são
   exemplos: registry, repo GitOps e o Secret `llm-router-secrets` precisam ser ajustados.
+  Os probes usam `/actuator/health/liveness` e `/readiness`: o backend precisa habilitar
+  `management.endpoint.health.probes.enabled=true` (ver [docs/INTEGRATION.md](docs/INTEGRATION.md)).
 
 ## Segurança e limitações
 
 - O Traefik monta `/var/run/docker.sock` **somente leitura**, mas isso ainda expõe metadados de
   todos os containers do host a quem comprometer o Traefik. Alternativas: `tecnativa/docker-socket-proxy`
   ou provider de arquivo (rotas estáticas). Aceitável apenas em ambiente local.
+- O router do gateway fica em `traefik/dynamic/routes.yml` (provider de arquivo, montado somente
+  leitura e recarregado a quente), apontando para o service `llm-router@docker`. Assim o roteamento
+  não depende de nenhuma réplica estar saudável. Ver [ADR-0003](docs/adr/0003-traefik-como-gateway.md).
 - Dashboard do Traefik (`--api.insecure=true`) sem autenticação: só em 127.0.0.1.
 - Sem TLS no compose; em produção termine TLS no ingress.
 - Pipelines **não foram executadas** em runners reais; o GitLab YAML só passou em parser YAML.
