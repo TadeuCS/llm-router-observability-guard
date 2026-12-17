@@ -1,22 +1,71 @@
+# Stack local do LLM Router. Veja README.md e .env.example.
+# Subir: docker compose up -d        (com dashboard: docker compose --profile ui up -d)
+
+x-app: &app
+  build:
+    context: ./backend
+    dockerfile: Dockerfile
+  image: llm-router-backend:local
+  restart: unless-stopped
+  mem_limit: 512m
+  environment: &app-env
+    SPRING_PROFILES_ACTIVE: docker
+    SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/llm_router
+    SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-llmrouter}
+    SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-llmrouter_dev_pass}
+    SPRING_DATA_REDIS_HOST: redis
+    SPRING_DATA_REDIS_PORT: 6379
+    AWS_ENDPOINT_URL: http://localstack:4566
+    AWS_REGION: us-east-1
+    LLM_LOCAL_ENABLED: ${LLM_LOCAL_ENABLED:-false}
+    LLM_LOCAL_BASE_URL: ${LLM_LOCAL_BASE_URL:-http://host.docker.internal:11434}
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    GROQ_API_KEY: ${GROQ_API_KEY:-}
+    OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+    LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
+    LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-llm-router-observability-guard}
+    DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    localstack:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health || exit 1"]
+    interval: 15s
+    timeout: 5s
+    retries: 5
+    start_period: 40s
+  networks:
+    - llm-router-net
+
 services:
   traefik:
     image: traefik:v3.2
     container_name: llm-router-traefik
+    restart: unless-stopped
+    mem_limit: 128m
     command:
+      - "--ping=true"
+      # Dashboard/API sem autenticacao: publicado somente em 127.0.0.1 (ver ports).
       - "--api.insecure=true"
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
+      - "--providers.docker.network=llm-router-net"
       - "--entrypoints.web.address=:80"
     ports:
-      - "80:80"
-      - "8090:8080"
+      - "127.0.0.1:${HTTP_PORT:-80}:80"
+      - "127.0.0.1:${TRAEFIK_DASHBOARD_PORT:-8090}:8080"
     volumes:
+      # Somente leitura, mas ainda expoe metadados de todos os containers (risco documentado
+      # no README; alternativa: docker-socket-proxy ou provider de arquivo).
       - /var/run/docker.sock:/var/run/docker.sock:ro
-    depends_on:
-      app-1:
-        condition: service_healthy
-      app-2:
-        condition: service_healthy
+    # Sem depends_on dos apps: o Traefik descobre as replicas conforme ficam healthy.
     healthcheck:
       test: ["CMD", "traefik", "healthcheck", "--ping"]
       interval: 10s
@@ -26,108 +75,45 @@ services:
       - llm-router-net
 
   app-1:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    <<: *app
     container_name: llm-router-app-1
     environment:
-      SPRING_PROFILES_ACTIVE: docker
+      <<: *app-env
       INSTANCE_ID: app-1
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/llm_router
-      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-llmrouter}
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-llmrouter_dev_pass}
-      SPRING_DATA_REDIS_HOST: redis
-      SPRING_DATA_REDIS_PORT: 6379
-      AWS_ENDPOINT_URL: http://localstack:4566
-      AWS_REGION: us-east-1
-      LLM_LOCAL_ENABLED: ${LLM_LOCAL_ENABLED:-false}
-      LLM_LOCAL_BASE_URL: ${LLM_LOCAL_BASE_URL:-http://host.docker.internal:11434}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GROQ_API_KEY: ${GROQ_API_KEY:-}
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
-      LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-llm-router-observability-guard}
-      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      localstack:
-        condition: service_healthy
     labels:
+      # Um unico router e um unico service "llm-router"; as duas replicas declaram o service
+      # e o Traefik faz load balance entre elas (merge por nome).
       - "traefik.enable=true"
-      - "traefik.http.routers.llm-router.rule=PathPrefix(`/api`)"
+      - "traefik.http.routers.llm-router.rule=PathPrefix(`/api`) || PathPrefix(`/actuator/health`)"
       - "traefik.http.routers.llm-router.entrypoints=web"
+      - "traefik.http.routers.llm-router.service=llm-router"
       - "traefik.http.services.llm-router.loadbalancer.server.port=8080"
       - "traefik.http.services.llm-router.loadbalancer.healthcheck.path=/actuator/health"
       - "traefik.http.services.llm-router.loadbalancer.healthcheck.interval=10s"
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health || exit 1"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-    networks:
-      - llm-router-net
+      - "traefik.http.services.llm-router.loadbalancer.healthcheck.timeout=3s"
 
   app-2:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    <<: *app
     container_name: llm-router-app-2
     environment:
-      SPRING_PROFILES_ACTIVE: docker
+      <<: *app-env
       INSTANCE_ID: app-2
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/llm_router
-      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-llmrouter}
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-llmrouter_dev_pass}
-      SPRING_DATA_REDIS_HOST: redis
-      SPRING_DATA_REDIS_PORT: 6379
-      AWS_ENDPOINT_URL: http://localstack:4566
-      AWS_REGION: us-east-1
-      LLM_LOCAL_ENABLED: ${LLM_LOCAL_ENABLED:-false}
-      LLM_LOCAL_BASE_URL: ${LLM_LOCAL_BASE_URL:-http://host.docker.internal:11434}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GROQ_API_KEY: ${GROQ_API_KEY:-}
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
-      LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-llm-router-observability-guard}
-      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      localstack:
-        condition: service_healthy
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.llm-router.rule=PathPrefix(`/api`)"
-      - "traefik.http.routers.llm-router.entrypoints=web"
       - "traefik.http.services.llm-router.loadbalancer.server.port=8080"
-      - "traefik.http.services.llm-router.loadbalancer.healthcheck.path=/actuator/health"
-      - "traefik.http.services.llm-router.loadbalancer.healthcheck.interval=10s"
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health || exit 1"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-    networks:
-      - llm-router-net
 
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16.6-alpine
     container_name: llm-router-postgres
+    restart: unless-stopped
+    mem_limit: 256m
     environment:
       POSTGRES_DB: llm_router
       POSTGRES_USER: ${POSTGRES_USER:-llmrouter}
+      # Senha padrao SOMENTE para desenvolvimento local. Troque em qualquer outro ambiente.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-llmrouter_dev_pass}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -139,11 +125,13 @@ services:
       - llm-router-net
 
   redis:
-    image: redis:7-alpine
+    image: redis:7.4-alpine
     container_name: llm-router-redis
+    restart: unless-stopped
+    mem_limit: 128m
     ports:
-      - "6379:6379"
-    command: ["redis-server", "--appendonly", "yes"]
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "96mb", "--maxmemory-policy", "allkeys-lru"]
     volumes:
       - redis_data:/data
     healthcheck:
@@ -155,14 +143,15 @@ services:
       - llm-router-net
 
   localstack:
-    image: localstack/localstack:latest
+    image: localstack/localstack:3.8.1
     container_name: llm-router-localstack
+    restart: unless-stopped
+    mem_limit: 768m
     environment:
       SERVICES: ssm,secretsmanager
       DEFAULT_REGION: us-east-1
-      DOCKER_HOST: unix:///var/run/docker.sock
     ports:
-      - "4566:4566"
+      - "127.0.0.1:${LOCALSTACK_PORT:-4566}:4566"
     volumes:
       - localstack_data:/var/lib/localstack
       - ./localstack/init-aws.sh:/etc/localstack/init/ready.d/init-aws.sh:ro
@@ -171,6 +160,24 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - llm-router-net
+
+  # Profile "ui": nginx servindo o build estatico do dashboard e proxy /api para o Traefik.
+  dashboard:
+    profiles: ["ui"]
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile
+    image: llm-router-dashboard:local
+    container_name: llm-router-dashboard
+    restart: unless-stopped
+    mem_limit: 64m
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-3000}:8080"
+    depends_on:
+      traefik:
+        condition: service_healthy
     networks:
       - llm-router-net
 
