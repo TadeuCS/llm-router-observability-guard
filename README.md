@@ -7,18 +7,32 @@
 ![Java](https://img.shields.io/badge/Java-21-blue)
 ![Node](https://img.shields.io/badge/Node-22-blue)
 
+Gateway em Java/Spring Boot que roteia chamadas de chat entre provedores de LLM por tier de custo e qualidade, com fallback, guardrails e observabilidade, e um painel React para acompanhar tudo.
+
 > Badges estáticos, atualizados manualmente a partir da última medição local em 2026-12-17 (base `204d876`):
 > `cd backend && mvn -B -ntp verify` (cobertura de linhas JaCoCo, `target/site/jacoco/jacoco.csv`) e
 > `cd dashboard && npx vitest run --coverage` (linhas). O gate de CI exige >= 90% nos dois.
 
-Gateway que roteia requisições de chat entre provedores de LLM por **tiers de custo/qualidade**,
-com fallback automático, guarda contra prompt injection, redação de PII, auditoria, métricas
-(p50/p95, custo, economia FinOps) e alertas (Discord/LangSmith).
+## Em 30 segundos
 
-- `backend/` — roteador (Java 21, Spring Boot 3). Contrato HTTP em `backend/openapi.yaml`.
-- `dashboard/` — painel React (Vite). Sobe sob o profile `ui`.
-- `docker-compose.yml`, `.gitlab-ci.yml`, `.github/workflows/`, `deploy/` — infraestrutura e entrega.
-- `docs/adr/` — decisões de arquitetura. `docs/INTEGRATION.md` — requisitos de integração com o backend. `scripts/` — smoke test, `gitops-bump-tag.sh` e testes de infra.
+- **Problema:** provedores de LLM diferem em custo, latência e disponibilidade, e a maioria das tarefas não precisa do modelo mais caro.
+- **Solução:** 4 tiers (pago complexo, rápido gratuito, código gratuito, local). O `taskType` define a ordem; 429, 5xx, timeout ou circuit aberto avançam ao próximo tier.
+- **Guardrails:** detector heurístico de prompt injection na entrada (403), redação de e-mail, CPF e chaves de API na saída, rate limit por cliente e cache idempotente, ambos em Redis e fail-open.
+- **Observabilidade:** auditoria em PostgreSQL, métricas (p50/p95, custo, economia FinOps contra o Tier 0), estado dos circuit breakers e alertas (Discord/LangSmith).
+- **Entrega:** compose local com Traefik e 2 réplicas, manifestos GitOps para ArgoCD, pipelines GitHub Actions e GitLab CI (ainda não executados em runners reais).
+
+## Destaques de engenharia
+
+| Decisão | Por que importa | Evidência |
+|---|---|---|
+| Roteamento por tiers com fallback | Reduz custo e melhora disponibilidade; tier sem chave é pulado como `DISABLED`, sem contar como falha | [ADR-0001](docs/adr/0001-roteamento-por-tiers-e-fallback.md), [`RoutingMatrix.java`](backend/src/main/java/com/tadeu/llmrouter/service/RoutingMatrix.java) |
+| Retry com backoff e jitter + circuit breaker por tier | Evita tempestade de retries; 4xx de configuração não derruba o breaker | [ADR-0002](docs/adr/0002-resilience4j.md), [`backend/README.md`](backend/README.md) |
+| Router do Traefik em arquivo, health check em readiness | Com o router nas labels de uma réplica, a queda dela tirava o gateway do ar; com Redis fora o agregado `/actuator/health` removeria as duas réplicas | [ADR-0003](docs/adr/0003-traefik-como-gateway.md), [`traefik/dynamic/routes.yml`](traefik/dynamic/routes.yml) |
+| `X-Forwarded-For` só do proxy confiável | Cadeia lida da direita para a esquerda; entradas forjadas não vencem | [`ClientIpResolver.java`](backend/src/main/java/com/tadeu/llmrouter/web/ClientIpResolver.java) |
+| Flyway com `ddl-auto: validate` | Schema auditável e seguro com várias réplicas | [ADR-0004](docs/adr/0004-flyway-no-lugar-de-ddl-auto.md), [`db/migration`](backend/src/main/resources/db/migration) |
+| Deploy GitOps | O CI só atualiza a tag da imagem; sem credenciais do cluster no CI; rollback por `git revert` | [ADR-0005](docs/adr/0005-deploy-gitops.md), [`scripts/gitops-bump-tag.sh`](scripts/gitops-bump-tag.sh) |
+| Contrato HTTP como fonte da verdade | O dashboard consome só o OpenAPI; os testes dele usam um snapshot do contrato (`dashboard/src/test/openapi.snapshot.yaml`) | [`backend/openapi.yaml`](backend/openapi.yaml), [`docs/INTEGRATION.md`](docs/INTEGRATION.md) |
+| Testes de infra | Compose, Dockerfiles, CI e manifestos validados por testes automatizados | [`scripts/test/test_infra.py`](scripts/test/test_infra.py) |
 
 ## Arquitetura
 
@@ -38,6 +52,8 @@ flowchart LR
   UI[Dashboard nginx :3000] --> T
 ```
 
+O Traefik balanceia duas réplicas stateless do backend. Estado compartilhado fica em Redis (rate limit e idempotência) e PostgreSQL (auditoria). O fluxo detalhado de uma requisição está em [`backend/README.md`](backend/README.md) e as regras de arquitetura em [`ARCHITECTURE.md`](ARCHITECTURE.md).
+
 ### Matriz de roteamento (`taskType` -> ordem de tiers)
 
 | taskType | Ordem |
@@ -49,7 +65,17 @@ flowchart LR
 
 `preferredTier` vem primeiro. Tier sem chave (ou `LLM_LOCAL_ENABLED=false`) é pulado e conta como
 DISABLED. 429/5xx/timeout/circuit aberto aciona o próximo tier (`fallbackTriggered=true`).
-Detalhes em [ADR-0001](docs/adr/0001-roteamento-por-tiers-e-fallback.md).
+
+## Stack
+
+| Camada | Tecnologia |
+|---|---|
+| Backend | Java 21, Spring Boot 3, Resilience4j, Flyway, JaCoCo |
+| Dashboard | React, Vite, TypeScript, Vitest, nginx |
+| Dados | PostgreSQL (auditoria), Redis (rate limit e idempotência) |
+| Gateway e infra | Traefik, Docker Compose, LocalStack, manifestos Kubernetes, ArgoCD |
+| CI/CD | GitHub Actions, GitLab CI |
+| Segurança | gitleaks e semgrep no CI; hadolint, shellcheck, actionlint e zizmor localmente via Docker |
 
 ## Como rodar
 
@@ -78,7 +104,7 @@ traefik 128m (~2,4 GB no total). Em máquinas pequenas, suba por partes.
 Variáveis completas e comentadas em [`.env.example`](.env.example). A senha padrão do Postgres é
 **apenas de desenvolvimento**.
 
-## Testes
+## Testes e evidências
 
 ```bash
 python3 -m pip install pyyaml
@@ -116,7 +142,7 @@ Linters usados localmente via Docker: `hadolint/hadolint`, `koalaman/shellcheck`
   troque a tag (idealmente por digest). O `GITOPS_DEPLOY_TOKEN` do job `gitops` deve ser variável
   **masked** e **protected** (a branch padrão precisa ser protegida).
 
-## Segurança e limitações
+## Estado e limitações
 
 - O Traefik monta `/var/run/docker.sock` **somente leitura**, mas isso ainda expõe metadados de
   todos os containers do host a quem comprometer o Traefik. Alternativas: `tecnativa/docker-socket-proxy`
@@ -130,6 +156,21 @@ Linters usados localmente via Docker: `hadolint/hadolint`, `koalaman/shellcheck`
 - `/actuator/health` é público via Traefik e não expõe detalhes (`show-details: never`).
 - Dashboard do Traefik (`--api.insecure=true`) sem autenticação: só em 127.0.0.1.
 - Sem TLS no compose; em produção termine TLS no ingress.
-- Pipelines **não foram executadas** em runners reais; o GitLab YAML só passou em parser YAML.
+- Nada foi publicado nem implantado: pipelines **não foram executadas** em runners reais (o GitLab YAML só passou em parser YAML) e o deploy é apenas emulado.
 - Nenhum segredo no repositório; chaves via `.env` (local) ou Secret do cluster.
 - Backlog: painel em Flutter, docker-socket-proxy por padrão, TLS, Sealed Secrets.
+
+## Estrutura
+
+```text
+backend/     roteador Spring Boot, openapi.yaml, migrações Flyway
+dashboard/   painel React (Vite), servido por nginx
+deploy/      manifestos Kubernetes e Application do ArgoCD
+traefik/     configuração dinâmica do gateway
+scripts/     smoke test, gitops-bump-tag.sh, testes de infra, resumo de CI
+docs/        ADRs (docs/adr) e requisitos de integração (INTEGRATION.md)
+```
+
+Documentos: [`GUIDELINES.md`](GUIDELINES.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`docs/adr/`](docs/adr/), [`dashboard/README.md`](dashboard/README.md).
+
+Autor: Tadeu Sousa.
