@@ -35,16 +35,27 @@ class HealthProbesTest {
     void readinessIsUpAndChecksDatabaseOnly() throws Exception {
         mvc.perform(get("/actuator/health/readiness")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
-                .andExpect(jsonPath("$.components.readinessState").exists())
-                .andExpect(jsonPath("$.components.db").exists())
-                .andExpect(jsonPath("$.components.redis").doesNotExist());
+                .andExpect(jsonPath("$.components").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("o health agregado não vaza nomes de componentes de infraestrutura")
+    void aggregateHealthDoesNotLeakComponentNames() throws Exception {
+        mvc.perform(get("/actuator/health")).andExpect(result -> {
+            String body = result.getResponse().getContentAsString();
+            for (String leaked : new String[] {"redis", "db", "diskSpace", "components"}) {
+                org.assertj.core.api.Assertions.assertThat(body).doesNotContain(leaked);
+            }
+        });
     }
 
     @Test
     @DisplayName("com o Redis DOWN o health agregado cai, mas o readiness continua UP (rate limit e cache são fail-open)")
     void readinessSurvivesRedisOutage() throws Exception {
         mvc.perform(get("/actuator/health")).andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.components.redis.status").value("DOWN"));
+                .andExpect(jsonPath("$.status").value("DOWN"))
+                .andExpect(jsonPath("$.components").doesNotExist())
+                .andExpect(jsonPath("$.details").doesNotExist());
         mvc.perform(get("/actuator/health/readiness")).andExpect(status().isOk());
     }
 }

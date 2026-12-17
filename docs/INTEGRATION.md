@@ -23,6 +23,9 @@ management.endpoint.health.group.readiness.include=readinessState,db
 management.endpoint.health.group.liveness.include=livenessState
 ```
 
+`management.endpoint.health.show-details` fica em `never`: `/actuator/health` é roteado publicamente e não
+pode expor db, Redis nem disco (o corpo traz só `status`).
+
 Motivo: com o Redis fora, o app continua pronto, pois rate limit e cache são fail-open.
 `/actuator/health` agrega o Redis e derrubaria as duas réplicas do balanceador. Ele segue roteado
 pelo Traefik para diagnóstico, e o `scripts/smoke.sh` confere os dois endpoints.

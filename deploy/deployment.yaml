@@ -24,6 +24,8 @@ spec:
             - secretRef: {name: llm-router-secrets} # chaves de LLM, DB e Discord: criar fora do git
           env:
             - {name: SPRING_PROFILES_ACTIVE, value: docker}
+            # CIDR do ingress controller (exemplo: ajuste ao do seu cluster); so ele pode informar X-Forwarded-For.
+            - {name: LLM_ROUTER_TRUSTED_PROXIES, value: "10.244.0.0/16"}
           resources:
             requests: {cpu: 250m, memory: 384Mi}
             limits: {cpu: "1", memory: 512Mi}

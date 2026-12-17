@@ -26,6 +26,8 @@ x-app: &app
     LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
     LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-llm-router-observability-guard}
     DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
+    # Somente o Traefik (ip fixo) pode informar o IP real via X-Forwarded-For.
+    LLM_ROUTER_TRUSTED_PROXIES: ${LLM_ROUTER_TRUSTED_PROXIES:-172.28.0.2/32}
   extra_hosts:
     - "host.docker.internal:host-gateway"
   depends_on:
@@ -75,7 +77,8 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - llm-router-net
+      llm-router-net:
+        ipv4_address: 172.28.0.2
 
   app-1:
     <<: *app
@@ -192,3 +195,6 @@ volumes:
 networks:
   llm-router-net:
     driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24

@@ -65,6 +65,19 @@ class ComposeTest(unittest.TestCase):
         self.assertIn("PathPrefix(`/api`)", router["rule"])
         self.assertIn("PathPrefix(`/actuator/health`)", router["rule"])
 
+    def test_should_pin_network_subnet_and_traefik_ip(self):
+        net = self.cfg["networks"]["llm-router-net"]
+        self.assertEqual(net["ipam"]["config"][0]["subnet"], "172.28.0.0/24")
+        self.assertEqual(self.svc["traefik"]["networks"]["llm-router-net"]["ipv4_address"], "172.28.0.2")
+
+    def test_should_trust_only_traefik_ip_as_forwarded_for_proxy(self):
+        for n in ("app-1", "app-2"):
+            self.assertEqual(self.svc[n]["environment"]["LLM_ROUTER_TRUSTED_PROXIES"], "172.28.0.2/32")
+
+    def test_should_run_github_actions_ruleset_in_semgrep(self):
+        ci = (ROOT / ".github/workflows/ci-cd.yml").read_text()
+        self.assertIn("--config p/github-actions", ci)
+
     def test_should_use_readiness_for_container_and_balancer_healthchecks(self):
         """Readiness nao agrega Redis (fail-open); /actuator/health derrubaria as duas replicas."""
         for n in ("app-1", "app-2"):

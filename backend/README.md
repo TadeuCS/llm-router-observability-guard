@@ -53,7 +53,7 @@ flowchart TD
   - **4xx não retentável (400/401/404)** é `ProviderClientErrorException` e é ignorado pelos breakers (`ignoreExceptions` no YAML):
     é configuração/requisição ruim, não saúde do provedor. 429 e 5xx continuam contando.
 - **Identidade do cliente**: `X-Client-Id` (se enviado) ou o IP real. Atrás do Traefik o IP vem de `X-Forwarded-For`, aceito **só** quando
-  o peer direto está em `llm.router.trusted-proxies` (IPs/CIDRs; padrão: loopback e faixas privadas, ou `LLM_ROUTER_TRUSTED_PROXIES`;
+  o peer direto está em `llm.router.trusted-proxies` (IPs/CIDRs; padrão: só loopback; o compose define `LLM_ROUTER_TRUSTED_PROXIES=172.28.0.2/32`, o IP fixo do Traefik;
   lista vazia = nunca confia no cabeçalho). A cadeia é lida da direita para a esquerda pulando proxies confiáveis, então entradas forjadas à
   esquerda não vencem. **`X-Client-Id` continua falsificável** (só identifica clientes bem-comportados) e, **atrás de um proxy não
   confiável** (ou com lista de confiança larga demais), `X-Forwarded-For` também é: nesses casos aplique o limite real no proxy.

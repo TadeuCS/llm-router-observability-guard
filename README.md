@@ -111,6 +111,10 @@ Linters usados localmente via Docker: `hadolint/hadolint`, `koalaman/shellcheck`
 - O router do gateway fica em `traefik/dynamic/routes.yml` (provider de arquivo, montado somente
   leitura e recarregado a quente), apontando para o service `llm-router@docker`. Assim o roteamento
   não depende de nenhuma réplica estar saudável. Ver [ADR-0003](docs/adr/0003-traefik-como-gateway.md).
+- `X-Forwarded-For` só é aceito do Traefik: a rede `llm-router-net` tem sub-rede fixa `172.28.0.0/24`,
+  o Traefik fica em `172.28.0.2` e os apps recebem `LLM_ROUTER_TRUSTED_PROXIES=172.28.0.2/32`
+  (padrão do backend: só loopback). No cluster, use o CIDR do ingress (ver `deploy/deployment.yaml`).
+- `/actuator/health` é público via Traefik e não expõe detalhes (`show-details: never`).
 - Dashboard do Traefik (`--api.insecure=true`) sem autenticação: só em 127.0.0.1.
 - Sem TLS no compose; em produção termine TLS no ingress.
 - Pipelines **não foram executadas** em runners reais; o GitLab YAML só passou em parser YAML.

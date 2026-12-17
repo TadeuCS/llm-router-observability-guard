@@ -85,11 +85,25 @@ class ChatControllerTest {
 
         mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).header("X-Forwarded-For", "203.0.113.9")
                 .content("{\"prompt\":\"oi\"}").with(r -> {
-                    r.setRemoteAddr("10.1.2.3");
+                    r.setRemoteAddr("127.0.0.1");
                     return r;
                 }));
 
         verify(router).complete(any(), eq("203.0.113.9"), isNull());
+    }
+
+    @Test
+    @DisplayName("por padrão, peer de rede privada não é proxy confiável e não forja X-Forwarded-For")
+    void ignoresForwardedForFromPrivateNetworkPeerByDefault() throws Exception {
+        when(router.complete(any(), any(), any())).thenReturn(null);
+
+        mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).header("X-Forwarded-For", "203.0.113.9")
+                .content("{\"prompt\":\"oi\"}").with(r -> {
+                    r.setRemoteAddr("172.28.0.9");
+                    return r;
+                }));
+
+        verify(router).complete(any(), eq("172.28.0.9"), isNull());
     }
 
     @Test

@@ -66,7 +66,7 @@ jobs:
       - name: semgrep
         run: >
           docker run --rm -v "$PWD:/src:ro" semgrep/semgrep:1.97.0
-          semgrep scan --config p/java --config p/secrets --config p/dockerfile --error /src
+          semgrep scan --config p/java --config p/secrets --config p/dockerfile --config p/github-actions --error /src
 
   deploy-localstack:
     name: Deploy emulado (compose + LocalStack)
