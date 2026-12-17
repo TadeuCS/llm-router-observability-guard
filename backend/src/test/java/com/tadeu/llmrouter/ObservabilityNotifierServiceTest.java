@@ -65,7 +65,7 @@ class ObservabilityNotifierServiceTest {
         var p = TestFixtures.properties();
         var empty = new com.tadeu.llmrouter.config.LlmRouterProperties(p.idempotencyTtlSeconds(), 5, 2500, 16384, p.rateLimit(), p.http(),
                 p.alerts(), p.pricing(), p.tier0(), p.tier1(), p.tier2(), p.tier3(),
-                new com.tadeu.llmrouter.config.LlmRouterProperties.ObservabilityConfig("", "x", "p", ""));
+                new com.tadeu.llmrouter.config.LlmRouterProperties.ObservabilityConfig("", "x", "p", ""), p.trustedProxies());
         var quiet = new ObservabilityNotifierService(empty, builder);
 
         quiet.alertDailyCostThreshold(1, 1);

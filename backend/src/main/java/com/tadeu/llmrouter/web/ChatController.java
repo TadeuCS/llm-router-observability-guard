@@ -19,15 +19,18 @@ public class ChatController {
     private static final int MAX_IDEMPOTENCY_KEY = 128;
     private static final int MAX_CLIENT_ID = 64;
 
-    private final RouterService router;
 
-    public ChatController(RouterService router) {
+    private final RouterService router;
+    private final ClientIpResolver clientIps;
+
+    public ChatController(RouterService router, ClientIpResolver clientIps) {
         this.router = router;
+        this.clientIps = clientIps;
     }
 
     /**
-     * X-Client-Id is client-supplied and therefore spoofable: it only identifies well-behaved callers. Behind a
-     * trusted proxy, enforce the real limit on the proxy or forward a verified identity.
+     * X-Client-Id is client-supplied and therefore spoofable: it only identifies well-behaved callers. Without it the
+     * client is the real IP, resolved by {@link ClientIpResolver} (X-Forwarded-For only from trusted proxies).
      */
     @PostMapping("/chat/completions")
     public ChatCompletionResponse complete(@Valid @RequestBody ChatCompletionRequest request,
@@ -40,7 +43,7 @@ public class ChatController {
         if (clientId != null && clientId.length() > MAX_CLIENT_ID) {
             throw new BadRequestException("INVALID_HEADER", "X-Client-Id must have at most " + MAX_CLIENT_ID + " characters");
         }
-        String client = clientId == null || clientId.isBlank() ? http.getRemoteAddr() : clientId.strip();
+        String client = clientId == null || clientId.isBlank() ? clientIps.resolve(http) : clientId.strip();
         return router.complete(request, client, idempotencyKey);
     }
 }

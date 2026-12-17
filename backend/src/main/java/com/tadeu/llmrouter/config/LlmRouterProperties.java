@@ -20,7 +20,9 @@ public record LlmRouterProperties(
         Tier1Config tier1,
         Tier2Config tier2,
         Tier3Config tier3,
-        ObservabilityConfig observability
+        ObservabilityConfig observability,
+        /** IPs/CIDRs of reverse proxies whose X-Forwarded-For is trusted (empty = never trust the header). */
+        @DefaultValue List<String> trustedProxies
 ) {
     public record RateLimitConfig(
             @DefaultValue("60") int maxRequests,

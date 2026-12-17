@@ -33,6 +33,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest({ChatController.class})
+@org.springframework.context.annotation.Import(ClientIpResolver.class)
+@org.springframework.boot.context.properties.EnableConfigurationProperties(com.tadeu.llmrouter.config.LlmRouterProperties.class)
 @ActiveProfiles("test")
 @DisplayName("POST /api/v1/chat/completions")
 class ChatControllerTest {
@@ -64,7 +66,7 @@ class ChatControllerTest {
     }
 
     @Test
-    @DisplayName("sem X-Client-Id usa o IP remoto como cliente")
+    @DisplayName("sem X-Client-Id e sem X-Forwarded-For usa o IP remoto como cliente")
     void fallsBackToRemoteAddress() throws Exception {
         when(router.complete(any(), any(), any())).thenReturn(null);
 
@@ -74,6 +76,34 @@ class ChatControllerTest {
         }));
 
         verify(router).complete(any(), eq("10.1.2.3"), isNull());
+    }
+
+    @Test
+    @DisplayName("atrás de proxy confiável deriva o cliente do IP real em X-Forwarded-For")
+    void usesForwardedForFromTrustedProxy() throws Exception {
+        when(router.complete(any(), any(), any())).thenReturn(null);
+
+        mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).header("X-Forwarded-For", "203.0.113.9")
+                .content("{\"prompt\":\"oi\"}").with(r -> {
+                    r.setRemoteAddr("10.1.2.3");
+                    return r;
+                }));
+
+        verify(router).complete(any(), eq("203.0.113.9"), isNull());
+    }
+
+    @Test
+    @DisplayName("X-Forwarded-For de peer não confiável é ignorado")
+    void ignoresForwardedForFromUntrustedPeer() throws Exception {
+        when(router.complete(any(), any(), any())).thenReturn(null);
+
+        mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).header("X-Forwarded-For", "203.0.113.9")
+                .content("{\"prompt\":\"oi\"}").with(r -> {
+                    r.setRemoteAddr("198.51.100.7");
+                    return r;
+                }));
+
+        verify(router).complete(any(), eq("198.51.100.7"), isNull());
     }
 
     @Test

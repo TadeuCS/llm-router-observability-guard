@@ -34,6 +34,9 @@ llm:
   router:
     idempotency-ttl-seconds: 3600
     max-prompt-bytes: 16384
+    # Proxies cujo X-Forwarded-For e confiavel (IPs/CIDRs). Padrao: faixas privadas (rede do compose atras do Traefik).
+    # Lista vazia = nunca confia no cabecalho. Ajuste via LLM_ROUTER_TRUSTED_PROXIES (separado por virgula).
+    trusted-proxies: ${LLM_ROUTER_TRUSTED_PROXIES:127.0.0.0/8,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
     rate-limit:
       max-requests: 60
       window-seconds: 60
