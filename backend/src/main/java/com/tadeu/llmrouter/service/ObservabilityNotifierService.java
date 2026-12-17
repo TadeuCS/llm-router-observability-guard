@@ -73,7 +73,8 @@ public class ObservabilityNotifierService {
                     .retrieve()
                     .toBodilessEntity();
         } catch (Exception ex) {
-            log.warn("Failed to dispatch LangSmith trace {}: {}", traceId, ex.getMessage());
+            // class name only: HTTP client messages can embed the request URL
+            log.warn("Failed to dispatch LangSmith trace {}: {}", traceId, ex.getClass().getSimpleName());
         }
     }
 
@@ -156,7 +157,8 @@ public class ObservabilityNotifierService {
                     .retrieve()
                     .toBodilessEntity();
         } catch (Exception ex) {
-            log.warn("Failed to send Discord webhook alert '{}': {}", title, ex.getMessage());
+            // class name only: the exception message would contain the webhook URL (a secret)
+            log.warn("Failed to send Discord webhook alert '{}': {}", title, ex.getClass().getSimpleName());
         }
     }
 }

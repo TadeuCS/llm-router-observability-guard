@@ -1,0 +1,37 @@
+package com.tadeu.llmrouter;
+
+import com.tadeu.llmrouter.service.RouterService;
+import com.tadeu.llmrouter.web.ChatController;
+import com.tadeu.llmrouter.web.MetricsController;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest
+@ActiveProfiles("test")
+@DisplayName("Contexto Spring real")
+class ApplicationContextTest {
+
+    @MockitoBean StringRedisTemplate redis;
+    @Autowired RouterService router;
+    @Autowired ChatController chat;
+    @Autowired MetricsController metrics;
+    @Autowired CircuitBreakerRegistry breakers;
+
+    @Test
+    @DisplayName("sobe todos os beans, aplica Flyway+validate e registra os breakers dos 4 tiers")
+    void contextLoadsWithFlywayAndBreakers() {
+        assertThat(router).isNotNull();
+        assertThat(chat).isNotNull();
+        assertThat(metrics).isNotNull();
+        assertThat(breakers.getAllCircuitBreakers()).extracting(b -> b.getName())
+                .contains("tier0", "tier1", "tier2", "tier3");
+    }
+}

@@ -15,4 +15,10 @@ public record ChatCompletionResponse(
         boolean piiRedacted,
         boolean cachedIdempotent,
         Instant timestamp
-) {}
+) {
+    /** The same response replayed from the idempotency cache: no provider call, so no cost and no savings. */
+    public ChatCompletionResponse asCached() {
+        return new ChatCompletionResponse(traceId, provider, model, tierUsed, content, latencyMs, 0, 0,
+                fallbackTriggered, piiRedacted, true, timestamp);
+    }
+}
