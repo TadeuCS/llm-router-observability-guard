@@ -140,4 +140,13 @@ describe('usePolling', () => {
     await flush();
     expect(result.current.state.status === 'error' && result.current.state.error.message).toBe('janela invalida');
   });
+
+  it('ignora a rejeicao de uma chamada abortada ao desmontar', async () => {
+    const d = deferred<string>();
+    const { result, unmount } = renderHook(() => usePolling(() => d.promise, 0, []));
+    unmount();
+    d.reject(new Error('tarde demais'));
+    await flush();
+    expect(result.current.state.status).toBe('loading');
+  });
 });
