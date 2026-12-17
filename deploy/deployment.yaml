@@ -33,12 +33,16 @@ spec:
             capabilities: {drop: [ALL]}
           volumeMounts:
             - {name: tmp, mountPath: /tmp}
+          # Requer management.endpoint.health.probes.enabled=true no backend (docs/INTEGRATION.md).
+          startupProbe:
+            httpGet: {path: /actuator/health/liveness, port: http}
+            periodSeconds: 5
+            failureThreshold: 36
           readinessProbe:
-            httpGet: {path: /actuator/health, port: http}
+            httpGet: {path: /actuator/health/readiness, port: http}
             periodSeconds: 10
           livenessProbe:
-            httpGet: {path: /actuator/health, port: http}
-            initialDelaySeconds: 40
+            httpGet: {path: /actuator/health/liveness, port: http}
             periodSeconds: 15
       volumes:
         - {name: tmp, emptyDir: {}}
