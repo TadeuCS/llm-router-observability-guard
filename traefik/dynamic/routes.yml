@@ -1,0 +1,8 @@
+# Router unico do gateway. Vive em arquivo (nao em labels) para nao sumir quando o
+# container que o declarava fica unhealthy; o service e montado pelo provider Docker.
+http:
+  routers:
+    llm-router:
+      rule: "PathPrefix(`/api`) || PathPrefix(`/actuator/health`)"
+      entryPoints: [web]
+      service: llm-router@docker

@@ -57,6 +57,8 @@ services:
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
       - "--providers.docker.network=llm-router-net"
+      - "--providers.file.directory=/etc/traefik/dynamic"
+      - "--providers.file.watch=true"
       - "--entrypoints.web.address=:80"
     ports:
       - "127.0.0.1:${HTTP_PORT:-80}:80"
@@ -65,6 +67,7 @@ services:
       # Somente leitura, mas ainda expoe metadados de todos os containers (risco documentado
       # no README; alternativa: docker-socket-proxy ou provider de arquivo).
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik/dynamic:/etc/traefik/dynamic:ro
     # Sem depends_on dos apps: o Traefik descobre as replicas conforme ficam healthy.
     healthcheck:
       test: ["CMD", "traefik", "healthcheck", "--ping"]
@@ -81,12 +84,9 @@ services:
       <<: *app-env
       INSTANCE_ID: app-1
     labels:
-      # Um unico router e um unico service "llm-router"; as duas replicas declaram o service
-      # e o Traefik faz load balance entre elas (merge por nome).
+      # Labels identicas nas duas replicas (merge por nome do service). O router fica em
+      # traefik/dynamic/routes.yml: label de router so em app-1 sumiria se ele ficasse unhealthy.
       - "traefik.enable=true"
-      - "traefik.http.routers.llm-router.rule=PathPrefix(`/api`) || PathPrefix(`/actuator/health`)"
-      - "traefik.http.routers.llm-router.entrypoints=web"
-      - "traefik.http.routers.llm-router.service=llm-router"
       - "traefik.http.services.llm-router.loadbalancer.server.port=8080"
       - "traefik.http.services.llm-router.loadbalancer.healthcheck.path=/actuator/health"
       - "traefik.http.services.llm-router.loadbalancer.healthcheck.interval=10s"
@@ -101,6 +101,9 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.http.services.llm-router.loadbalancer.server.port=8080"
+      - "traefik.http.services.llm-router.loadbalancer.healthcheck.path=/actuator/health"
+      - "traefik.http.services.llm-router.loadbalancer.healthcheck.interval=10s"
+      - "traefik.http.services.llm-router.loadbalancer.healthcheck.timeout=3s"
 
   postgres:
     image: postgres:16.6-alpine
