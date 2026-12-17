@@ -26,6 +26,7 @@ class ApplicationContextTest {
     @Autowired ChatController chat;
     @Autowired MetricsController metrics;
     @Autowired CircuitBreakerRegistry breakers;
+    @Autowired org.springframework.core.env.Environment env;
 
     @Test
     @DisplayName("sobe todos os beans, aplica Flyway+validate e registra os breakers dos 4 tiers")
@@ -35,6 +36,13 @@ class ApplicationContextTest {
         assertThat(metrics).isNotNull();
         assertThat(breakers.getAllCircuitBreakers()).extracting(b -> b.getName())
                 .contains("tier0", "tier1", "tier2", "tier3");
+    }
+
+    @Test
+    @DisplayName("Flyway adota bancos legados: baseline-on-migrate com baseline-version 1")
+    void flywayBaselinesLegacyDatabases() {
+        assertThat(env.getProperty("spring.flyway.baseline-on-migrate", Boolean.class)).isTrue();
+        assertThat(env.getProperty("spring.flyway.baseline-version")).isEqualTo("1");
     }
 
     @Test

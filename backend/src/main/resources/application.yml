@@ -16,6 +16,10 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+    # Bancos legados (ddl-auto update, sem flyway_schema_history) sao adotados com baseline na V1 e a V2 os atualiza.
+    # baseline-version 1 (e nao 0): com 0 a V1 rodaria e falharia em "table already exists".
+    baseline-on-migrate: true
+    baseline-version: "1"
   data:
     redis:
       host: ${SPRING_DATA_REDIS_HOST:localhost}
