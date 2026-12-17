@@ -94,6 +94,14 @@ Linters usados localmente via Docker: `hadolint/hadolint`, `koalaman/shellcheck`
   exemplos: registry, repo GitOps e o Secret `llm-router-secrets` precisam ser ajustados.
   Os probes usam `/actuator/health/liveness` e `/readiness`: o backend precisa habilitar
   `management.endpoint.health.probes.enabled=true` (ver [docs/INTEGRATION.md](docs/INTEGRATION.md)).
+  O compose, o `HEALTHCHECK` da imagem e o balanceador Traefik usam `/actuator/health/readiness`
+  (sem Redis: com ele fora o app continua pronto, pois rate limit e cache são fail-open; o
+  `/actuator/health` agregado derrubaria as duas réplicas). O `scripts/smoke.sh` confere ambos.
+- **Imagem Node do dashboard**: `dashboard/Dockerfile` usa `node:22-alpine` (flutuante, exigência
+  mínima Node 22.12 coberta por teste). Não foi fixada em 22.x porque o Docker Hub respondeu 429 ao
+  validar a tag; para fixar, rode `docker manifest inspect node:22.<minor>.<patch>-alpine` logado e
+  troque a tag (idealmente por digest). O `GITOPS_DEPLOY_TOKEN` do job `gitops` deve ser variável
+  **masked** e **protected** (a branch padrão precisa ser protegida).
 
 ## Segurança e limitações
 
