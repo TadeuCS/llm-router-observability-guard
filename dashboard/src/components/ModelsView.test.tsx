@@ -48,3 +48,12 @@ describe('Latencia por modelo', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('falhou');
   });
 });
+
+describe('Latencia por modelo: nomes longos e sem requisicoes', () => {
+  it('trunca nome longo no grafico e evita divisao por zero na taxa de erro', async () => {
+    const long = { ...models.models[0]!, model: 'm'.repeat(50), requests: 0, errors: 0 };
+    render(<ModelsView client={fakeClient({ getModels: async () => ({ window: '24h', models: [long] }) })} pollMs={0} />);
+    expect(await screen.findByText('m'.repeat(33) + '…')).toBeInTheDocument();
+    expect(screen.getByText('0 (0%)')).toBeInTheDocument();
+  });
+});

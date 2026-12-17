@@ -4,6 +4,7 @@ import type { ApiClient } from '../api/client';
 import { formatInt, formatMs, formatPercent, formatUsd } from '../format';
 import { usePolling } from '../hooks/usePolling';
 import { LatencyChart } from './LatencyChart';
+import { TableWrap } from './TableWrap';
 import { StateView } from './StateView';
 
 export function ModelsView({ client, pollMs }: { client: ApiClient; pollMs: number }) {
@@ -27,7 +28,7 @@ export function ModelsView({ client, pollMs }: { client: ApiClient; pollMs: numb
         {(d) => (
           <>
             <LatencyChart models={d.models} />
-            <div className="table-wrap">
+            <TableWrap label="Latência por modelo">
               <table>
                 <caption>Latência por modelo ({d.window})</caption>
                 <thead>
@@ -45,24 +46,24 @@ export function ModelsView({ client, pollMs }: { client: ApiClient; pollMs: numb
                 <tbody>
                   {d.models.map((m) => (
                     <tr key={`${m.provider}/${m.model}`}>
-                      <th scope="row">
+                      <th scope="row" data-label="Modelo">
                         {m.model}
                         <span className="muted"> {m.provider}</span>
                       </th>
-                      <td>{m.tier}</td>
-                      <td className="num">{formatMs(m.p50LatencyMs)}</td>
-                      <td className="num">{formatMs(m.p95LatencyMs)}</td>
-                      <td className="num">{formatInt(m.requests)}</td>
-                      <td className="num">
+                      <td data-label="Tier">{m.tier}</td>
+                      <td className="num" data-label="p50">{formatMs(m.p50LatencyMs)}</td>
+                      <td className="num" data-label="p95">{formatMs(m.p95LatencyMs)}</td>
+                      <td className="num" data-label="Requisições">{formatInt(m.requests)}</td>
+                      <td className="num" data-label="Erros">
                         {formatInt(m.errors)} ({formatPercent(m.requests > 0 ? (m.errors / m.requests) * 100 : 0)})
                       </td>
-                      <td className="num">{formatUsd(m.totalCostUsd)}</td>
-                      <td className="num">{formatUsd(m.savingsUsd)}</td>
+                      <td className="num" data-label="Custo">{formatUsd(m.totalCostUsd)}</td>
+                      <td className="num" data-label="Economia">{formatUsd(m.savingsUsd)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           </>
         )}
       </StateView>

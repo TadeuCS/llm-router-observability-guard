@@ -3,6 +3,7 @@ import type { ApiClient } from '../api/client';
 import { formatInt, formatMs, formatUsd } from '../format';
 import { usePolling } from '../hooks/usePolling';
 import { Badge } from './Badge';
+import { TableWrap } from './TableWrap';
 import { StateView } from './StateView';
 
 interface Props {
@@ -66,7 +67,7 @@ export function Overview({ client, pollMs }: Props) {
                   <p className="kpi-sub">prompts barrados pelo guard</p>
                 </article>
               </div>
-              <div className="table-wrap">
+              <TableWrap label="Requisições por tier">
                 <table>
                   <caption>Requisições por tier</caption>
                   <thead>
@@ -81,14 +82,14 @@ export function Overview({ client, pollMs }: Props) {
                   <tbody>
                     {tiers.map((t) => (
                       <tr key={t}>
-                        <th scope="row">{t}</th>
-                        <td className="num">{formatInt(d.requestsByTier[t] ?? 0)}</td>
-                        <td>{d.circuitBreakerStates[t] ? <Badge state={d.circuitBreakerStates[t]} /> : '—'}</td>
+                        <th scope="row" data-label="Tier">{t}</th>
+                        <td className="num" data-label="Requisições">{formatInt(d.requestsByTier[t] ?? 0)}</td>
+                        <td data-label="Breaker">{d.circuitBreakerStates[t] ? <Badge state={d.circuitBreakerStates[t]} /> : '—'}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             </>
           );
         }}

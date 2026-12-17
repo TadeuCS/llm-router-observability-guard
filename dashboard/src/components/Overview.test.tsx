@@ -60,3 +60,20 @@ describe('Visao geral', () => {
     expect(await screen.findByRole('progressbar', { name: /custo diário/i })).toHaveAttribute('aria-valuenow', '0');
   });
 });
+
+describe('Visao geral: atualizacao com falha', () => {
+  it('mantem os dados e avisa quando uma atualizacao falha', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let n = 0;
+    const getSummary = async () => {
+      if (n++ > 0) throw new Error('queda');
+      return summary;
+    };
+    render(<Overview client={fakeClient({ getSummary })} pollMs={1000} />);
+    expect(await screen.findByText('1.284')).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/atualização falhou \(queda\)/i);
+    expect(screen.getByText('1.284')).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+});

@@ -1,6 +1,7 @@
 import { LIMIT, type ApiClient } from '../api/client';
 import { formatDateTime } from '../format';
 import { usePolling } from '../hooks/usePolling';
+import { TableWrap } from './TableWrap';
 import { StateView } from './StateView';
 
 export function GuardView({ client, pollMs }: { client: ApiClient; pollMs: number }) {
@@ -10,7 +11,7 @@ export function GuardView({ client, pollMs }: { client: ApiClient; pollMs: numbe
       <h2 id="h-guard">Eventos do guard</h2>
       <StateView state={state} onRetry={reload} isEmpty={(d) => d.events.length === 0} emptyMessage="Nenhuma tentativa de injection registrada.">
         {(d) => (
-          <div className="table-wrap">
+          <TableWrap label="Eventos do guard">
             <table>
               <caption>Eventos do guard (últimos {d.events.length})</caption>
               <thead>
@@ -24,19 +25,19 @@ export function GuardView({ client, pollMs }: { client: ApiClient; pollMs: numbe
               <tbody>
                 {d.events.map((e) => (
                   <tr key={e.traceId}>
-                    <td>{formatDateTime(e.createdAt)}</td>
-                    <td>
+                    <td data-label="Quando">{formatDateTime(e.createdAt)}</td>
+                    <td data-label="Regra">
                       <code>{e.rule}</code>
                     </td>
-                    <td className="preview">{e.promptPreview}</td>
-                    <td>
+                    <td className="preview" data-label="Prévia">{e.promptPreview}</td>
+                    <td data-label="Trace">
                       <code>{e.traceId}</code>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         )}
       </StateView>
     </section>
