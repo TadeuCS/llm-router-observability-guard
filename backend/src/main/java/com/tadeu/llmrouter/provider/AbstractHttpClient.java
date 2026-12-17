@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.tadeu.llmrouter.model.LlmTier;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.HttpMessageConversionException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.ResourceAccessException;
 
@@ -48,6 +50,11 @@ abstract class AbstractHttpClient implements LlmProviderClient {
                     status == 429 || status >= 500, null);
         } catch (ResourceAccessException e) {
             throw new ProviderException(provider + " I/O failure: " + e.getClass().getSimpleName(), provider, model, true, null);
+        } catch (RestClientException | HttpMessageConversionException e) {
+            // 200 with an unparseable body (HTML from a gateway, truncated JSON, wrong content type). Not retried:
+            // the body is deterministic garbage, so the router moves on to the next client/tier. Body is never echoed.
+            throw new ProviderException(provider + " returned an unreadable response: " + e.getClass().getSimpleName(),
+                    provider, model, false, null);
         }
     }
 

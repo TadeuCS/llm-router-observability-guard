@@ -166,6 +166,47 @@ class ProviderClientsTest {
                 LlmTier.TIER_2_CODE_FREE, LlmTier.TIER_2_CODE_FREE, LlmTier.TIER_3_LOCAL);
     }
 
+    private record Target(String name, String url, java.util.function.Function<RestClient.Builder, LlmProviderClient> factory) {}
+
+    private java.util.List<Target> targets() {
+        return java.util.List.of(
+                new Target("anthropic", "https://anthropic.test/v1/messages", b -> new AnthropicClient(b, props.tier0())),
+                new Target("gemini", "https://gemini.test/v1beta/models/gemini-test:generateContent", b -> new GeminiClient(b, props.tier0())),
+                new Target("groq", "https://groq.test/openai/v1/chat/completions", b -> groq(b)),
+                new Target("local", "http://local.test:11434/v1/chat/completions", b -> new OpenAiCompatibleClient(b, LlmTier.TIER_3_LOCAL,
+                        "local", "http://local.test:11434", "/v1/chat/completions", null, "qwen-local", true)));
+    }
+
+    @Test
+    @DisplayName("200 com corpo malformado (HTML, JSON sem o campo esperado, vazio) vira ProviderException não retentável nos 4 clientes")
+    void malformedSuccessBodiesBecomeNonRetryableProviderException() {
+        record Body(String payload, MediaType type) {}
+        var bodies = java.util.List.of(new Body("<html>bad gateway</html>", MediaType.TEXT_HTML),
+                new Body("<html>nao e json</html>", MediaType.APPLICATION_JSON),
+                new Body("{\"unexpected\":true}", MediaType.APPLICATION_JSON),
+                new Body("", MediaType.APPLICATION_JSON));
+        for (Target t : targets()) {
+            for (Body b : bodies) {
+                RestClient.Builder rb = RestClient.builder();
+                MockRestServiceServer srv = MockRestServiceServer.bindTo(rb).build();
+                srv.expect(requestTo(t.url())).andRespond(withSuccess(b.payload(), b.type()));
+                LlmProviderClient client = t.factory().apply(rb);
+
+                assertThatThrownBy(() -> client.complete("oi"))
+                        .as(t.name() + " com corpo " + b.payload())
+                        .isInstanceOfSatisfying(ProviderException.class, e -> {
+                            assertThat(e.isRetryable()).isFalse();
+                            assertThat(e.getMessage()).doesNotContain("oi\"").doesNotContain("bad gateway");
+                        });
+            }
+        }
+    }
+
+    private OpenAiCompatibleClient groq(RestClient.Builder b) {
+        return new OpenAiCompatibleClient(b, LlmTier.TIER_1_FAST_FREE, "groq",
+                "https://groq.test/openai/v1", "/chat/completions", "gsk", "llama-test", true);
+    }
+
     private OpenAiCompatibleClient groq() {
         return new OpenAiCompatibleClient(builder, LlmTier.TIER_1_FAST_FREE, "groq",
                 "https://groq.test/openai/v1", "/chat/completions", "gsk", "llama-test", true);
