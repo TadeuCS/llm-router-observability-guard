@@ -11,8 +11,11 @@ spring:
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
   data:
     redis:
       host: ${SPRING_DATA_REDIS_HOST:localhost}
@@ -30,11 +33,29 @@ management:
 llm:
   router:
     idempotency-ttl-seconds: 3600
+    max-prompt-bytes: 16384
+    rate-limit:
+      max-requests: 60
+      window-seconds: 60
+    http:
+      connect-timeout-ms: 3000
+      read-timeout-ms: 30000
+    alerts:
+      dedupe-seconds: 900
+      check-interval-seconds: 60
+    pricing:
+      # USD por 1M de tokens (modelos ausentes = gratuitos)
+      tier0-reference: {input-per-mtok-usd: 3.0, output-per-mtok-usd: 15.0}
+      models:
+        claude-3-5-sonnet-20241022: {input-per-mtok-usd: 3.0, output-per-mtok-usd: 15.0}
+        gemini-1.5-pro: {input-per-mtok-usd: 1.25, output-per-mtok-usd: 5.0}
     daily-cost-threshold-usd: 5.0
     p95-latency-sla-ms: 2500
     tier0:
       anthropic-api-key: ${ANTHROPIC_API_KEY:}
       gemini-api-key: ${GEMINI_API_KEY:}
+      anthropic-base-url: https://api.anthropic.com
+      gemini-base-url: https://generativelanguage.googleapis.com
       anthropic-model: claude-3-5-sonnet-20241022
       gemini-model: gemini-1.5-pro
     tier1:
@@ -68,6 +89,8 @@ resilience4j:
         waitDuration: 300ms
         enableExponentialBackoff: true
         exponentialBackoffMultiplier: 2
+        enableRandomizedWait: true
+        randomizedWaitFactor: 0.5
   circuitbreaker:
     instances:
       tier0:

@@ -12,6 +12,10 @@ import jakarta.persistence.Table;
 
 import java.time.Instant;
 
+/**
+ * One row per request outcome: a served response, a blocked injection, a failed tier attempt
+ * (tier and error class set) or a terminal failure (error class set, no tier).
+ */
 @Entity
 @Table(name = "llm_audit_logs")
 public class LlmAuditLog {
@@ -24,14 +28,11 @@ public class LlmAuditLog {
     private String traceId;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
     private LlmTier tierUsed;
 
-    @Column(nullable = false)
     private String provider;
-
-    @Column(nullable = false)
     private String model;
+    private String taskType;
 
     @Column(nullable = false)
     private long latencyMs;
@@ -48,33 +49,45 @@ public class LlmAuditLog {
     @Column(nullable = false)
     private boolean blockedPromptInjection;
 
+    private String ruleTriggered;
+    private String promptPreview;
+    private String errorClass;
+
     @Column(nullable = false)
     private Instant createdAt;
 
-    public LlmAuditLog() {}
+    protected LlmAuditLog() {}
 
-    public LlmAuditLog(
-            String traceId,
-            LlmTier tierUsed,
-            String provider,
-            String model,
-            long latencyMs,
-            double estimatedCostUsd,
-            double finopsSavingsUsd,
-            boolean fallbackTriggered,
-            boolean blockedPromptInjection,
-            Instant createdAt
-    ) {
-        this.traceId = traceId;
-        this.tierUsed = tierUsed;
-        this.provider = provider;
-        this.model = model;
-        this.latencyMs = latencyMs;
-        this.estimatedCostUsd = estimatedCostUsd;
-        this.finopsSavingsUsd = finopsSavingsUsd;
-        this.fallbackTriggered = fallbackTriggered;
-        this.blockedPromptInjection = blockedPromptInjection;
-        this.createdAt = createdAt;
+    public static LlmAuditLog success(String traceId, LlmTier tier, String provider, String model, String taskType,
+                                      long latencyMs, double costUsd, double savingsUsd, boolean fallback, Instant at) {
+        LlmAuditLog l = new LlmAuditLog();
+        l.traceId = traceId;
+        l.tierUsed = tier;
+        l.provider = provider;
+        l.model = model;
+        l.taskType = taskType;
+        l.latencyMs = latencyMs;
+        l.estimatedCostUsd = costUsd;
+        l.finopsSavingsUsd = savingsUsd;
+        l.fallbackTriggered = fallback;
+        l.createdAt = at;
+        return l;
+    }
+
+    /** A failed attempt on a tier (tier set) or a terminal failure of the whole request (tier null). */
+    public static LlmAuditLog failure(String traceId, LlmTier tier, String provider, String model, String taskType,
+                                      long latencyMs, String errorClass, Instant at) {
+        LlmAuditLog l = success(traceId, tier, provider, model, taskType, latencyMs, 0, 0, false, at);
+        l.errorClass = errorClass;
+        return l;
+    }
+
+    public static LlmAuditLog blocked(String traceId, String taskType, String rule, String promptPreview, Instant at) {
+        LlmAuditLog l = success(traceId, null, null, null, taskType, 0, 0, 0, false, at);
+        l.blockedPromptInjection = true;
+        l.ruleTriggered = rule;
+        l.promptPreview = promptPreview;
+        return l;
     }
 
     public Long getId() { return id; }
@@ -82,10 +95,14 @@ public class LlmAuditLog {
     public LlmTier getTierUsed() { return tierUsed; }
     public String getProvider() { return provider; }
     public String getModel() { return model; }
+    public String getTaskType() { return taskType; }
     public long getLatencyMs() { return latencyMs; }
     public double getEstimatedCostUsd() { return estimatedCostUsd; }
     public double getFinopsSavingsUsd() { return finopsSavingsUsd; }
     public boolean isFallbackTriggered() { return fallbackTriggered; }
     public boolean isBlockedPromptInjection() { return blockedPromptInjection; }
+    public String getRuleTriggered() { return ruleTriggered; }
+    public String getPromptPreview() { return promptPreview; }
+    public String getErrorClass() { return errorClass; }
     public Instant getCreatedAt() { return createdAt; }
 }
